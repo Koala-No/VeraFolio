@@ -55,7 +55,7 @@
 
   button, select, summary, a, input:not([type=radio], [type=checkbox]),
   label:has(input:is([type=radio], [type=checkbox])) {
-    min-height: 44px;
+    min-height: var(--control-height);
     min-width: 44px;
   }
 
@@ -81,7 +81,7 @@
     justify-content: center;
     gap: 6px;
     padding: 7px 12px;
-    border-radius: var(--radius-ctrl);
+    border-radius: var(--radius-pill);
     border: none;
     background: var(--bg-surface);
     box-shadow: var(--control-lift);
@@ -240,7 +240,7 @@
     max-width: 100%;
     overflow-wrap: anywhere;
     padding: 2px 8px;
-    border-radius: 999px;
+    border-radius: var(--radius-pill);
     background: var(--selected);
     color: var(--ink-muted);
     font-size: 13px;
@@ -328,7 +328,7 @@
     padding-inline: 16px 4px;
     background: var(--bg-surface);
   }
-  .om-home-row a { background: inherit; border-radius: var(--radius-ctrl); }
+  .om-home-row a { background: inherit; border-radius: var(--radius-pill); }
   .vf-to-home, .vf-to-library {
     display: inline-flex;
     align-items: center;
@@ -337,7 +337,7 @@
     white-space: nowrap;
     color: var(--ink-muted);
   }
-  .vf-to-library { padding-inline: 5px; border-radius: var(--radius-ctrl); }
+  .vf-to-library { padding-inline: 5px; border-radius: var(--radius-pill); }
   .vf-to-library:hover { background: var(--bg-hover); }
   .vf-to-home:hover > span { text-decoration: underline; }
   .vf-to-home .om-brand > span:last-child:not(.om-word) { display: none; }
@@ -373,7 +373,6 @@
     white-space: nowrap;
     padding-inline: 10px;
     color: var(--ink-muted);
-    border-radius: var(--radius-ctrl);
   }
   .om-topbar button:hover:enabled { background-color: var(--bg-hover); color: var(--ink-primary); }
   .om-topbar button:is([aria-pressed=true], [aria-expanded=true]:not(.om-icon-btn)) {
@@ -401,7 +400,7 @@
   .om-scope-count { font-variant-numeric: tabular-nums; }
   .om-segmented {
     gap: 2px;
-    border-radius: var(--radius-ctrl);
+    border-radius: var(--radius-pill);
     background: var(--bg-sidebar);
     box-shadow: inset 0 0 0 1px var(--border);
   }
@@ -743,7 +742,7 @@
     align-items: center;
     gap: 8px;
     background: var(--bg-hover);
-    border-radius: var(--radius-ctrl);
+    border-radius: var(--radius-pill);
     padding: 8px 16px;
     font-weight: 500;
   }
@@ -828,7 +827,7 @@
     gap: 3px 8px;
     overflow-wrap: anywhere;
     padding: 7px 10px;
-    border-radius: var(--radius-ctrl);
+    border-radius: var(--radius-card);
     color: var(--ink-primary);
     font-size: 14px;
     font-weight: 430;

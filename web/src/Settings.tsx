@@ -1,3 +1,4 @@
+import { fieldRadius } from './fieldRadius'
 import { preferenceKey } from './persistence'
 import { DomainSettings } from './packs/DomainPack'
 import { ArrowLeft, Brain, Check, CircleUserRound, Settings as Gear, ChevronUp, Database, Info, KeyRound, Layers, ListChecks, Palette, RefreshCw, Search, SlidersHorizontal } from 'lucide-react'
@@ -193,7 +194,7 @@ function Settings({study, catalog, close, name, setName, initial}: {
             }}/>
           </label>
           <label><span id="om-goal-label">{t('学习目标', 'Study goal')}</span>
-            <textarea aria-labelledby="om-goal-label" rows={2} maxLength={160} value={goal} onChange={event => {
+            <textarea ref={fieldRadius} aria-labelledby="om-goal-label" rows={2} maxLength={160} value={goal} onChange={event => {
               localStorage.setItem(preferenceKey('goal'), event.target.value)
               setGoal(event.target.value)
             }}/>

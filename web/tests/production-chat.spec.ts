@@ -1,5 +1,28 @@
 import { expect, test } from '@playwright/test'
 
+test('Action buttons have round ends and the composer keeps a quarter of its short side as it grows', async ({ page }, info) => {
+  await page.goto('/')
+  const action = page.getByRole('button', { name: '解题', exact: true })
+  await expect(action).toBeVisible()
+  const reachesEnd = await action.evaluate(button => {
+    const { width, height } = button.getBoundingClientRect()
+    return parseFloat(getComputedStyle(button).borderRadius) >= Math.min(width, height) / 2
+  })
+  expect(reachesEnd).toBe(true)
+  const box = page.locator('.vf-compose-box')
+  const curve = () => box.evaluate(el => {
+    const { width, height } = el.getBoundingClientRect()
+    return parseFloat(getComputedStyle(el).borderRadius) / Math.min(width, height)
+  })
+  await expect.poll(curve).toBeCloseTo(0.25, 3)
+  const initial = (await box.boundingBox())!
+  await page.screenshot({ path: info.outputPath('home.png') })
+  await page.getByRole('textbox', { name: '输入问题' }).fill('这是第几次练习？\n'.repeat(10))
+  await expect.poll(async () => (await box.boundingBox())!.height).toBeGreaterThan(initial.height)
+  await expect.poll(curve).toBeCloseTo(0.25, 3)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width)
+})
+
 test('An unconfigured chat asks before opening model settings and keeps the draft', async ({ page }) => {
   const sent: string[] = []
   await page.route('**/chat/completions', route => {

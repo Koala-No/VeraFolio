@@ -113,6 +113,13 @@ test('Language controls distinguish interface and replies during rapid changes',
   await button('通用').click()
   const ui = page.getByRole('combobox', { name: /界面语言|Interface language/ })
   const replies = page.getByRole('combobox', { name: /模型输出语言|Model output language/ })
+  const goal = page.getByRole('textbox', { name: '学习目标', exact: true })
+  for (const field of [ui, goal]) {
+    await expect.poll(() => field.evaluate(el => {
+      const { width, height } = el.getBoundingClientRect()
+      return parseFloat(getComputedStyle(el).borderRadius) / Math.min(width, height)
+    })).toBeCloseTo(0.25, 3)
+  }
   await expect(ui.locator('option:checked')).toHaveText('简体中文界面')
   await expect(replies.locator('option:checked')).toHaveText('用简体中文回答')
   await page.screenshot({path: info.outputPath('languages.png')})

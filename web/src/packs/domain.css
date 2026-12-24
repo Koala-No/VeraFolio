@@ -79,7 +79,7 @@
   gap: 8px;
   min-height: 44px;
   padding: 6px 10px;
-  border-radius: var(--radius-ctrl);
+  border-radius: var(--radius-pill);
   cursor: pointer;
 }
 .vf-bank > summary { display: flex; width: fit-content; color: var(--ink-muted); }

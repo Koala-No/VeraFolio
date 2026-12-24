@@ -1,3 +1,4 @@
+import { fieldRadius } from './fieldRadius'
 import { ArrowLeft, BookMarked, ChevronDown, Download, Layers } from 'lucide-react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { request, type Workbench } from './api'
@@ -87,8 +88,8 @@ export function Flashcards({ space, active, close }: { space: Workbench; active:
         <legend><label className="flex items-center gap-2">
           <input type="checkbox" defaultChecked name={note.guid} />{i + 1} · {titles[note.track]}
         </label></legend>
-        <label>{t('正面 ', 'Front ') + (i + 1)}<textarea name={'front' + note.guid} defaultValue={prompt(note)} /></label>
-        <label>{t('背面 ', 'Back ') + (i + 1)}<textarea name={'back' + note.guid} defaultValue={note.back} /></label>
+        <label>{t('正面 ', 'Front ') + (i + 1)}<textarea ref={fieldRadius} name={'front' + note.guid} defaultValue={prompt(note)} /></label>
+        <label>{t('背面 ', 'Back ') + (i + 1)}<textarea ref={fieldRadius} name={'back' + note.guid} defaultValue={note.back} /></label>
         <details>
           <summary><BookMarked aria-hidden />{t('查看原文出处', 'View source')} · {locator(t, note.citation)}<ChevronDown aria-hidden /></summary>
           <p className="om-muted-note">{note.citation.document_id ? note.citation.document : lesson(note.citation.document)} · {locator(t, note.citation)}</p>

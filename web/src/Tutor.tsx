@@ -1,3 +1,4 @@
+import { fieldRadius } from './fieldRadius'
 import { useLanguage, type Translate } from './language'
 import { Eye, ImagePlus, Shield } from 'lucide-react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
@@ -290,6 +291,7 @@ function TutorSession({ space, task, prefill, doubt, topic, draft, setDraft, con
     <section className="tutor" aria-label={topic ? t('AI 出题', 'AI questions') : t('AI 辅导', 'AI tutor')}>
       {connect.prompt}
       <form
+        ref={topic ? undefined : fieldRadius}
         className={topic ? undefined : 'tutor-compose'}
         onSubmit={(event) => {
           event.preventDefault()

@@ -1,3 +1,4 @@
+import { fieldRadius } from './fieldRadius'
 import { curriculum } from './curriculum.ts'
 import { englishLesson, lessonText } from './lessonText'
 import { ZoomView } from './ZoomView'
@@ -153,7 +154,7 @@ export function SourceReview({ source, quiz, close, sourceNote, renderMarkdown }
       setAnswer(String(new FormData(event.currentTarget).get('answer')).trim())
     }}>
       <p className="whitespace-pre-wrap">{excerpt.text.slice(0, -excerpt.last.length)}____{excerpt.passage.slice(excerpt.text.length)}</p>
-      <label>{t('补全原文', 'Complete the passage')}<textarea required name="answer" /></label>
+      <label>{t('补全原文', 'Complete the passage')}<textarea ref={fieldRadius} required name="answer" /></label>
       <button className="primary">{t('核对答案', 'Check answer')}</button>
     </form> : <>
       {answer && excerpt && <p role="status">{answer === excerpt.last

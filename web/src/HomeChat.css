@@ -2,7 +2,7 @@
 .vf-compose-box {
   position: relative;
   cursor: text;
-  padding: 15px 13px 9px;
+  padding: 16px 17px 12px;
   border-radius: var(--radius-card);
   background: var(--bg-surface);
   box-shadow: 0 0 0 1px var(--control-edge), var(--card-shadow);
@@ -76,7 +76,7 @@
 .vf-question .vf-chat-images { margin-bottom: 8px; }
 @media (max-width: 600px) {
   .vf-compose textarea { min-height: 70px; font-size: 16px; }
-  .vf-compose-box { padding: 14px 10px 7px; }
+  .vf-compose-box { padding: 15px 12px 10px; }
   .vf-tray { gap: 4px; padding-inline: 5px; justify-content: space-between; }
   .vf-tray label { padding: 0 2px; }
   .vf-tray label :is(svg:first-child,span) { display: none; }

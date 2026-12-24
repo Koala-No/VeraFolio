@@ -1,3 +1,6 @@
+.vf-compose-box:has(.vf-chat-files), .tutor-compose:has(.vf-chat-files) {
+  padding: clamp(24px, 4vw, 36px);
+}
 .vf-chat-files {
   display: grid;
   flex: 1 0 100%;

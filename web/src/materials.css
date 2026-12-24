@@ -39,7 +39,6 @@
   .om-import-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   .om-import-options button {
     border: 1px solid var(--border);
-    border-radius: var(--radius-card);
     min-height: 52px;
     white-space: normal;
     text-wrap: balance;
@@ -80,7 +79,7 @@
     justify-content: center;
     gap: 8px;
     cursor: pointer;
-    border-radius: var(--radius-ctrl);
+    border-radius: var(--radius-pill);
     background: var(--bg-surface);
     box-shadow: var(--control-lift);
   }

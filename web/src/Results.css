@@ -1,6 +1,5 @@
 .om-ledger-summary {
   gap: 18px;
-  padding: 4px;
   scroll-margin-block-start: 88px;
 }
 
@@ -11,7 +10,8 @@
 
 .vf-result-warning { color: var(--status-warn-fg); }
 .vf-result-note { font: 13.5px/1.6 var(--font-body); color: var(--ink-muted); }
-.om-ledger-summary footer .vf-result-note { padding-inline: 10px; }
+.om-ledger-summary footer { display: flex; flex-wrap: wrap; gap: 8px; }
+.om-ledger-summary footer .vf-result-note { flex-basis: 100%; padding-inline: 4px; }
 
 .vf-review-queue { display: grid; gap: 4px; }
 .vf-review-queue :is(a, button) {
@@ -35,7 +35,7 @@
   align-items: center;
   gap: 8px;
   padding: 6px 10px;
-  border-radius: var(--radius-ctrl);
+  border-radius: var(--radius-pill);
 }
 
 .vf-result-details summary:hover { background: var(--bg-hover); }

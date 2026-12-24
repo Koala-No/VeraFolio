@@ -49,6 +49,7 @@ button, select {
   color: var(--ink-primary);
   cursor: pointer;
 }
+button { border-radius: var(--radius-pill); }
 button:hover, button:active { background: var(--bg-hover); }
 button[data-prompt], button[aria-pressed=true] { color: var(--accent); }
 button[aria-pressed=false] { color: var(--ink-muted); text-decoration: line-through; }

@@ -74,6 +74,7 @@ test('An optional offline chapter teaches queue wraparound and reopens both inde
   await expect(page.getByRole('region', {name:'交卷摘要'})).toBeVisible()
   await openPane(page, '学习主区')
   const review = page.getByRole('region', { name: /第 1 题.*循环队列/ })
+  await expect(page.getByRole('heading', { name: '逐题回顾' })).toBeInViewport({ ratio: 1 })
   await expect(review).toContainText('答对（不确定）')
   await expect(review).toContainText('6、7、0')
   await expect(review.frameLocator('iframe[title=SVG]').locator('svg')).toBeVisible()

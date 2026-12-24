@@ -1,3 +1,4 @@
+import { fieldRadius } from './fieldRadius'
 import { lessonText } from './lessonText'
 import { preferenceKey } from './persistence'
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
@@ -109,7 +110,7 @@ export function MemoryEditor({space}:{space:Workbench}) {
         save.mutate({markdown:String(new FormData(e.currentTarget).get('markdown'))})
       }}>
         <label>L3 · {profile.id}
-          <textarea name="markdown" key={profile.markdown} defaultValue={profile.markdown} rows={4}
+          <textarea ref={fieldRadius} name="markdown" key={profile.markdown} defaultValue={profile.markdown} rows={4}
             onChange={()=>save.reset()} disabled={save.isPending}/>
         </label>
         <p className="om-muted-note">{t('档案随空间同步。写入 #scratchpad 可优先使用草稿纸。','Your profile syncs with this space. Add #scratchpad to prefer the scratchpad.')}</p>

@@ -174,7 +174,7 @@
   width: 100%;
   padding: 14px 18px;
   margin-top: 24px;
-  border-radius: var(--radius-ctrl);
+  border-radius: var(--radius-pill);
 }
 .om-readiness-link span { margin-left: auto; }
 .om-readiness li { border-top: 1px solid var(--border); padding-block: 14px; }

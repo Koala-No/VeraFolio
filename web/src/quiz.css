@@ -19,7 +19,7 @@
     width: fit-content;
     padding-inline: 8px;
     color: var(--ink-primary);
-    border-radius: var(--radius-ctrl);
+    border-radius: var(--radius-pill);
     box-shadow: var(--control-lift);
     white-space: nowrap;
   }
@@ -111,7 +111,7 @@
     justify-content: center;
     flex-direction: column;
     min-height: 44px;
-    border-radius: var(--radius-ctrl);
+    border-radius: var(--radius-pill);
     padding-block: 4px;
     background: var(--selected);
     box-shadow: var(--control-lift);
@@ -160,7 +160,7 @@
     display: flex;
     align-items: center;
     padding-inline: 8px;
-    border-radius: var(--radius-ctrl);
+    border-radius: var(--radius-pill);
   }
   .quiz-progress a:hover { background: var(--bg-hover); }
   .quiz-progress a span { width: 32px; color: var(--ink-muted); }

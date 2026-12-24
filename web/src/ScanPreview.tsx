@@ -1,3 +1,4 @@
+import { fieldRadius } from './fieldRadius'
 import { useEffect, useState } from 'react'
 import { ScanText } from 'lucide-react'
 import { useLanguage } from './language'
@@ -64,7 +65,7 @@ export function ScanPreview({ doc, page, space, save }: {
       : draft ? t('请核对文字与 LaTeX 公式，保存后才会索引。', 'Check the text and LaTeX before saving to the index.')
       : t('未识别到文字，请手动补录。', 'No text detected. Enter text manually.')}</p>}
     <label>{t('补录', 'Enter text for ') + locator(t, citation)}
-      <textarea disabled={extract.isPending} name="text" required rows={4} value={draft ?? ''} onChange={event => setDraft(event.target.value)} />
+      <textarea ref={fieldRadius} disabled={extract.isPending} name="text" required rows={4} value={draft ?? ''} onChange={event => setDraft(event.target.value)} />
     </label>
     <button className="primary" disabled={extract.isPending || !!preview.data}>{t('保存补录', 'Save text')}</button>
   </form>

@@ -1,3 +1,4 @@
+import { fieldRadius } from './fieldRadius'
 import { MediaImport } from './MediaStudy'
 import { ScanPreview } from './ScanPreview'
 import { LinkedFolder } from './LinkedFolder'
@@ -184,9 +185,9 @@ export function QuestionEntry({ space, citation, topics }: {
                 </select>
               </label>
             </div>
-            <label>{t('题干', 'Question')}<textarea name="prompt" rows={2} required maxLength={2048} defaultValue={recognized?.prompt} /></label>
+            <label>{t('题干', 'Question')}<textarea ref={fieldRadius} name="prompt" rows={2} required maxLength={2048} defaultValue={recognized?.prompt} /></label>
             <label hidden={judgement}>{t('四个选项（按 A 至 D 的顺序，每行一个）', 'Four choices (A through D, one per line)')}
-              <textarea name="options" rows={4} disabled={judgement} required defaultValue={recognized?.options.join('\n')} />
+              <textarea ref={fieldRadius} name="options" rows={4} disabled={judgement} required defaultValue={recognized?.options.join('\n')} />
             </label>
             <label>{t('标准答案', 'Answer key')}
               <select key={String(judgement)} name="answer" defaultValue={judgement ? '' : recognized?.answer || ''} required>
@@ -314,7 +315,7 @@ function SourceItem({ doc, workbench, open, save, showScan, onRemoved }: {
                 </label>
                 <label>
                   {t('考点草稿（每行一个）', 'Topic drafts (one per line)')}
-                  <textarea name="topics" defaultValue={doc.topics.join('\n')} rows={3} />
+                  <textarea ref={fieldRadius} name="topics" defaultValue={doc.topics.join('\n')} rows={3} />
                 </label>
               </>
             )}
@@ -629,7 +630,7 @@ export function Materials({ workbench, refresh, open, configureRetrieval, openOn
               </label>
               <label>
                 {t('资料正文', 'Source text')}
-                <textarea name="text" required rows={5} placeholder={t('空行分隔的段落各计为一页', 'Separate pages with blank lines')}
+                <textarea ref={fieldRadius} name="text" required rows={5} placeholder={t('空行分隔的段落各计为一页', 'Separate pages with blank lines')}
                   value={paste.text} onChange={event => setPaste({ ...paste, text: event.target.value })} />
               </label>
               <button className="primary">{t('导入文字', 'Import text')}</button>

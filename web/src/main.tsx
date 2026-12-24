@@ -1,3 +1,4 @@
+import { fieldRadius } from './fieldRadius'
 import { curriculum } from './curriculum.ts'
 import { lessonText } from './lessonText'
 import { MediaStudy } from './MediaStudy'
@@ -184,7 +185,7 @@ function ScopeEditor({
             </label>
             <label>
               {t('所含章节', 'Chapters')} {i + 1}
-              <textarea
+              <textarea ref={fieldRadius}
                 rows={2}
                 value={unit.chapters}
                 onChange={(e) =>
@@ -934,7 +935,10 @@ function Chapter({
               setFocusSummary(true)
               setRightTab('ledger')
               if (isDesktop) setRightCollapsed(false)
-              else setMobilePane('right')
+              else {
+                setMobilePane('right')
+                setScrollTarget('om-pane-center')
+              }
             }}
           />
         )}

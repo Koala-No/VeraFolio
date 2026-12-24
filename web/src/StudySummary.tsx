@@ -1,3 +1,4 @@
+import { fieldRadius } from './fieldRadius'
 import { AnswerMarkdown } from './AnswerMarkdown'
 import { ArrowLeft, List, MessagesSquare, PencilLine } from 'lucide-react'
 import { Activity, useState } from 'react'
@@ -189,7 +190,7 @@ function NoteCompanion({ path, anchor, note, saving, accept }: {
           <blockquote>{turn.query}</blockquote><AnswerMarkdown text={turn.answer}/>
         </div>)}
         <label>{t('段落追问','Follow-up on this paragraph')}
-          <textarea value={question} maxLength={500} onChange={e=>{setPreview(undefined);setQuestion(e.target.value)}}/>
+          <textarea ref={fieldRadius} value={question} maxLength={500} onChange={e=>{setPreview(undefined);setQuestion(e.target.value)}}/>
         </label>
         {pending ? <SelectionConsent preview={pending.consent} cancel={()=>setPreview(undefined)}
           send={()=>change.mutate({query:pending.consent.query, ...pending})}/> :

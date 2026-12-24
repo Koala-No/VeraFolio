@@ -1,3 +1,4 @@
+import { fieldRadius } from './fieldRadius'
 import { lessonText, practiceExplanation } from './lessonText'
 import { Scratchpad } from './Ink'
 import { useLanguage, type Translate } from './language'
@@ -124,7 +125,7 @@ function QuizHelp({ space, pending, study, question }: QuizProps & { question: Q
           }}
         >
           <p>{t('疑问仅保存在当前学习空间，交卷后可随题查看。', 'This note stays in this space. Review it with the question after submission.')}</p>
-          <textarea
+          <textarea ref={fieldRadius}
             name="doubt"
             aria-label={t('本题疑问', 'Question note')}
             className="mt-2 w-full rounded-lg border bg-(--bg-surface) p-3"
@@ -349,7 +350,7 @@ export function Quiz({
           {saveMessage(t, status)}
         </p>
       </header>
-      <textarea
+      <textarea ref={fieldRadius}
         id="sheet"
         aria-invalid={!!error}
         aria-describedby={error ? 'sheet-error' : 'sheet-help'}

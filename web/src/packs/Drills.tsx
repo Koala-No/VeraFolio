@@ -1,3 +1,4 @@
+import { fieldRadius } from '../fieldRadius'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import type { Workbench } from '../api'
@@ -137,7 +138,7 @@ function Exercise({item, id, saved, draft, view, images, budget, space}: {
         {seven ? <SevenChoices numbers={seven.numbers} value={answer} disabled={locked}
           onChange={answer => change({answer})} keys={review ? seven.keys : undefined}/> :
           !choice && <label className="vf-drill-reply">{t('我的作答','My response')}
-            <textarea rows={budget ? 2 : 5} maxLength={16000} readOnly={locked}
+            <textarea ref={fieldRadius} rows={budget ? 2 : 5} maxLength={16000} readOnly={locked}
               value={answer} onChange={e => change({answer:e.target.value})}/>
           </label>}
         {!budget && !seven && view.rubric.map((criterion,i) => <label className="flex items-center gap-2 min-h-11" key={i}>

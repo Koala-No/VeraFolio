@@ -1,3 +1,4 @@
+import { fieldRadius } from './fieldRadius'
 import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
@@ -240,7 +241,7 @@ export function useHomeChat({ configure, createFor }: { configure: () => void; c
     {upload.isError && <p role="alert">{t('请选择不超过 64 KB 的 TXT 或 UTF-8 Markdown 文件。', 'Choose a TXT or UTF-8 Markdown file up to 64 KB.')}</p>}
     {send.isError && <p role="alert">{t('发送失败，已保留问题。请检查模型、图片支持和连接。', 'Message retained. Check the model, image support and connection.')}</p>}
     {connect.prompt}
-    <div className="vf-compose-box" data-drag={drag}
+    <div ref={fieldRadius} className="vf-compose-box" data-drag={drag}
       onClick={event => {
         if (event.target instanceof HTMLDivElement) input.current!.focus()
       }}

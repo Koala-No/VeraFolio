@@ -1,3 +1,4 @@
+import { fieldRadius } from './fieldRadius'
 import { useState } from 'react'
 import { BookOpen, ChevronDown, Download, Headphones } from 'lucide-react'
 import { useMutation, useQuery } from '@tanstack/react-query'
@@ -75,7 +76,7 @@ export function Podcast({ path, sections, heading }: {
         <fieldset disabled={script.isPending || download.isPending}>
           {options.map(({id, title, quote}, i) => <div key={id}>
             <label className="flex gap-2 items-center"><input type="checkbox" name={id} defaultChecked={i < 8 && !!quote} />{title}</label>
-            <textarea aria-label={t('引文 ', 'Quote ') + (i + 1)} name={'quote-' + id} defaultValue={quote} rows={2} maxLength={500}/>
+            <textarea ref={fieldRadius} aria-label={t('引文 ', 'Quote ') + (i + 1)} name={'quote-' + id} defaultValue={quote} rows={2} maxLength={500}/>
           </div>)}
         </fieldset>
         <button className="primary" disabled={script.isPending || download.isPending}>{t('生成双人脚本', 'Create dialogue')}</button>

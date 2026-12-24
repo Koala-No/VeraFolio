@@ -1,4 +1,4 @@
-# VeraFolio · 知隅 v0.3.0
+# VeraFolio · 知隅 v0.5.0
 
 Give the learner one place to read, answer and revisit a source. A fresh installation opens with an empty conversation and a way to create a space. The first page, question and review come from the learner’s own activity.
 
@@ -7,6 +7,8 @@ Give the learner one place to read, answer and revisit a source. A fresh install
 The product takes layout cues from the reading and conversation views of DeepTutor at `37d9d98`. The [design notebook](Aesthetics/README.md) records observations, examples and their limits for reuse in other products.
 
 ## Paper, navigation and text
+
+Use semicircular ends on action buttons and circles on square icon buttons. Input corners have a radius of one quarter of the shorter side. A 44 px field uses 11 px, and the radius follows the size of a growing composer. Cards use 16 px corners with a thin edge and a light shadow. Keep long reading entries and multi-line choices in the card shape so their first and last lines stay legible.
 
 [palette.css](web/src/palette.css) defines the colors for the workbench, theme previews and isolated diagrams. [styles.css](web/src/styles.css) owns the layout. Keep the reading and ink surfaces opaque. Cream uses warm paper, Snow uses white sidebars, Glass allows translucency on the side panes and Dark uses graphite. System follows the device. Apply a saved choice before the first paint.
 
