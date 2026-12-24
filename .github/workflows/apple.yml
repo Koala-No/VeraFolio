@@ -3,6 +3,10 @@ name: Apple clients
 on:
   push:
     branches: [codex/study-workbench-apple]
+    paths-ignore:
+      - 'docs/**'
+      - '.scratch/**'
+      - 'README.md'
   workflow_dispatch:
     inputs:
       mode:

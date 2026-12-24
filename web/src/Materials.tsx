@@ -602,7 +602,7 @@ export function Materials({ workbench, refresh, open, configureRetrieval, openOn
               <input hidden type="file" multiple ref={folderPicker} {...{ webkitdirectory: '' }} onChange={event => {
                 const files = Array.from(event.currentTarget.files!)
                 event.currentTarget.value = ''
-                const valid = files.filter(file => isMaterialPath(file.webkitRelativePath))
+                const valid = files.filter(file => isMaterialPath(file.webkitRelativePath || file.name))
                 setSkipped(files.length - valid.length)
                 enqueue(valid)
               }} />

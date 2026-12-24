@@ -1,6 +1,6 @@
 [package]
 name = "verafolio"
-version = "0.3.1"
+version = "0.5.0"
 description = "VeraFolio · 知隅"
 edition = "2024"
 rust-version = "1.94"

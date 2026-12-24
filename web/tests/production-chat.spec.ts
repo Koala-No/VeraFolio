@@ -56,7 +56,7 @@ test('A space keeps its toolbar, question evidence and diagrams through a long r
   const mobile = info.project.name === 'mobile'
   if (mobile) await button('资料与目录').click()
   const source = ['---\ndoc_type: 题目\nquestion_id: DS-1\n---', '# 队列长度\n\n## 题目\n\n队列原有 2 个元素，入队一个。求队列中现有的元素数。',
-    '## 选项\n- **A.** 两个\n- **B.** 三个\n- **C.** 四个\n- **D.** 五个', '## 参考答案\nB\n\n## 解析\n不能提前发送'].join('\n\n')
+    '## 选项\n- **A.** 两个\n- **B.** 三个\n- **C.** 四个\n- **D.** 五个', '## 参考答案：B\n\n## 解析\n不能提前发送'].join('\n\n')
   await page.locator('input[data-import]').setInputFiles({name:'q001.md',mimeType:'text/markdown',buffer:Buffer.from(source)})
   await expect(page.locator('[data-document]')).toContainText('q001.md')
   if (mobile) await button('学习主区').click()

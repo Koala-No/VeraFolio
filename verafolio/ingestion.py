@@ -234,7 +234,8 @@ def _xmind(archive):
 
 FRONT_MATTER = re.compile(r"^\ufeff?---[ \t]*\r?\n(?=[^\r\n]+:)[\s\S]+?\r?\n(?:---|\.\.\.)[ \t]*(?:\r?\n|$)\s*")
 ANSWER_HEADING = re.compile(
-    r"^(?:#{1,6}[ \t]+(?:参考答案|官方答案|答案|解析|解答|answer(?: key)?|solution)[ \t]*[：:]?[ \t]*\r?$|<details\b|(?:\*\*)?(?:参考答案|答案|解析)(?:\*\*)?[：:])",
+    r"^ {0,3}(?:#{1,6}[ \t]+(?:参考答案|官方答案|答案|解析|解答|answer(?: key)?|solution)(?=[ \t：:]|\r?$)"
+    r"|<details\b|(?:\*\*)?(?:(?:参考|官方)?答案|解析|解答|answer(?: key)?|solution)(?:\*\*)?[ \t]*[：:])",
     re.M | re.I,
 )
 
@@ -262,8 +263,10 @@ def question_page(text: str) -> tuple[str, list[str], str] | None:
                 choices.clear()
                 break
             choices.append(choice[2].strip())
-    key = re.search(r"^#{1,6}[ \t]+(?:(?:参考|官方)?答案|answer(?: key)?)[：:]?\s*(?:\*\*)?([A-D])(?:\*\*)?[ \t]*$",
-                    body, re.M | re.I)
+    key = re.match(
+        r"^ {0,3}(?:#{1,6}[ \t]+)?(?:\*\*)?(?:(?:参考|官方)?答案|answer(?: key)?)(?:\*\*)?[ \t]*[：:]?\s*"
+        r"(?:\*\*)?([A-D])(?:\*\*)?[ \t]*$", body[len(contents):], re.M | re.I,
+    )
     suspended = re.search(
         r"""^(?:原始校验:[ \t]*["']?待核|待核项:(?![ \t]*(?:\[\]|false|否)[ \t]*\r?$))""",
         header[0], re.M | re.I,

@@ -12,16 +12,22 @@ import { BankTree } from './BankTree'
 import { importBank, type BankItem, type LocalBank, type Position } from './examBank'
 import { samples } from './exercises'
 
+class DuplicateCardPath extends Error {}
+
 async function readFiles(input: File | File[], space:Workbench, subject:string, progress:(count:number,total:number) => void) {
   const files = new Map<string, File>()
   if (Array.isArray(input)) {
-    for (const file of input) files.set(file.webkitRelativePath, file)
+    for (const file of input) {
+      const path = file.webkitRelativePath || file.name
+      if (files.has(path)) throw new DuplicateCardPath()
+      files.set(path, file)
+    }
   } else {
     const { Archive } = await import('../parseDocument')
     const archive = new Archive(new Uint8Array(await input.arrayBuffer()))
     for (const [name, bytes] of Object.entries(archive.files)) {
       const path = name.replaceAll('\\','/')
-      if (files.has(path)) throw new Error('Duplicate question path')
+      if (files.has(path)) throw new DuplicateCardPath()
       if (!path.endsWith('/') && !path.split('/').includes('..')) files.set(path, new File([bytes], path))
     }
   }
@@ -130,7 +136,10 @@ export function Bank({space, coverage, ref}: {space:Workbench; coverage:ReactNod
       {opened && <button disabled={open.isPending} onClick={() => open.mutate(null)}>{t('关闭题库','Close bank')}</button>}
     </div>}
     {open.isPending && <p role="status">{t('正在读取题卡…','Reading cards…')} {progress}</p>}
-    {open.error && <p role="alert">{t('题库未更新。请检查学科、文件和本机存储空间。','Bank unchanged. Check subjects, files and local storage.')}</p>}
+    {open.error && <p role="alert">{open.error instanceof DuplicateCardPath
+      ? t('题库未更新。检测到同名文件，无法区分目录。请将整个题库按原目录压缩为 ZIP 后打开。',
+        'Bank unchanged. Files have duplicate paths. Open a ZIP that keeps the original folders.')
+      : t('题库未更新。请检查学科、文件和本机存储空间。','Bank unchanged. Check subjects, files and local storage.')}</p>}
     {saving.error && <p role="alert">{t('未能保存题序。','Could not save your position.')}
       <button onClick={() => saving.mutate(bank.cursor)}>{t('重试','Retry')}</button>
     </p>}

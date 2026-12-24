@@ -14,7 +14,7 @@ export function isQuestionFile(text: string) {
 // A single source may include a reference key, never part of the question sent to the tutor.
 export function questionPage(text: string) {
   const body = markdownBody(text)
-  const solution = /^(?:#{1,6}[ \t]+(?:参考答案|官方答案|答案|解析|解答|answer(?: key)?|solution)[ \t]*[：:]?[ \t]*\r?$|<details\b|(?:\*\*)?(?:参考答案|答案|解析)(?:\*\*)?[：:])/im.exec(body)
+  const solution = /^ {0,3}(?:#{1,6}[ \t]+(?:参考答案|官方答案|答案|解析|解答|answer(?: key)?|solution)(?=[ \t：:]|\r?$)|<details\b|(?:\*\*)?(?:(?:参考|官方)?答案|解析|解答|answer(?: key)?|solution)(?:\*\*)?[ \t]*[：:])/im.exec(body)
   const passage = body.slice(0, solution?.index).trimEnd()
   const parts = passage.replace(/^# [^\r\n]*\r?\n/, '').replace(/^#{2,6}[ \t]+(?:题目|题干|question)[ \t]*\r?$/im, '')
     .split(/^#{1,6}[ \t]+(?:选项|备选项|choices|options)[ \t]*\r?$/im)
@@ -29,10 +29,10 @@ export function questionPage(text: string) {
       options.push(choice[2].trim())
     }
   }
-  const answer = /^#{1,6}[ \t]+(?:(?:参考|官方)?答案|answer(?: key)?)[：:]?\s*(?:\*\*)?([A-D])(?:\*\*)?[ \t]*\r?$/im.exec(body)?.[1].toUpperCase()
-  const reference = solution ? body.slice(solution.index)
-    .replace(/^#{1,6}[ \t]+(?:(?:参考|官方)?答案|answer(?: key)?)[：:]?\s*/i, '')
-    .replace(/<\/?(?:details|summary)\b[^>]*>/gi, '').trim() : ''
+  const withheld = body.slice(passage.length).trimStart()
+  const keyLabel = /^ {0,3}(?:#{1,6}[ \t]+)?(?:\*\*)?(?:(?:参考|官方)?答案|answer(?: key)?)(?:\*\*)?[ \t]*[：:]?\s*/i
+  const reference = withheld.replace(keyLabel, '').replace(/<\/?(?:details|summary)\b[^>]*>/gi, '').trim()
+  const answer = keyLabel.test(withheld) ? /^(?:\*\*)?([A-D])(?:\*\*)?[ \t]*(?:\r?\n|$)/i.exec(reference)?.[1].toUpperCase() : undefined
   const suspended = /^(?:原始校验:[ \t]*["']?待核|待核项:(?![ \t]*(?:\[\]|false|否)[ \t]*\r?$))/im.test(header.exec(text)?.[0] ?? '')
   const valid = !!prompt && options.length === 4 && new Set(options).size === 4 && !!answer &&
     !passage.includes('![') && !suspended

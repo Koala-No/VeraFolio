@@ -47,7 +47,7 @@ test('Local questions resume drafts and count only completed drills, including g
       '## 材料','Select 41-45 from these sentences.', rows,'## 题目','（题干见材料）','## 参考答案', 'FAGBC'[n-41]].join('\n'))
   }
   files['Math/q001.md'] = strToU8(['---','doc_type: 题目','科目: 408','模块: 选择','---',
-    '## 题目','选择 $3+3$ 的值。','## 选项','A. 三','B. 四','C. 五','D. 六','## 参考答案','D'].join('\n'))
+    '## 题目','选择 $3+3$ 的值。','## 选项','A. 三','B. 四','C. 五','D. 六','## 参考答案：D'].join('\n'))
   for (const folder of ['Set/A','Set/B','Set2/A']) {
     files[folder + '/Unit/q001.md'] = strToU8('## 题目\n同名题卡\n## 选项\nA. 甲\nB. 乙\nC. 丙\nD. 丁\n## 参考答案\nB')
   }

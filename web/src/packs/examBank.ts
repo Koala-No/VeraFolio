@@ -28,9 +28,7 @@ function images(path: string, text: string, files: Files) {
   return {assets, missingImages: references - assets.length}
 }
 
-function plainQuestion(body: string) {
-  const text = body.replace(/^(?:#{1,6}[ \t]+)?(题目|题干|选项|(?:参考|官方)?答案|解析)[：:][ \t]*/gm,'## $1\n')
-    .replace(/^#{1,6}[ \t]+(题目|题干|选项|(?:参考|官方)?答案|解析)[ \t]*$/gm,'## $1')
+function plainQuestion(text: string) {
   const stem = /^## (?:题目|题干)$/m.test(text) ? text : '## 题目\n' + text
   return /^## 选项$/m.test(stem) ? stem : stem.replace(/^(?:[-+*][ \t]+)?(?:\*\*)?A(?:\*\*)?[.、．:：)）]/m,'## 选项\n$&')
 }
@@ -45,7 +43,9 @@ async function item(path: string, file: File, files: Files, defaultSubject: stri
   if (!meta || typeof meta !== 'object' || Array.isArray(meta)) throw new InvalidCard('Invalid metadata')
   const subject = meta.科目 ?? defaultSubject
   if (typeof subject !== 'string' || !subject.trim()) throw new InvalidCard('Missing subject')
-  const raw = parts ? parts[2] : source
+  const raw = (parts ? parts[2] : source)
+    .replace(/^ {0,3}(?:#{1,6}[ \t]+)?(题目|题干|选项|(?:参考|官方)?答案|解析)[ \t]*[：:][ \t]*/gm,'## $1\n')
+    .replace(/^ {0,3}#{1,6}[ \t]+(题目|题干|选项|(?:参考|官方)?答案|解析)[ \t]*$/gm,'## $1')
   const body = !parts || (!meta.doc_type && !/<details\b/i.test(raw)) ? plainQuestion(raw) : raw
   const links = [...body.matchAll(/(?<!!)\[\[([^|\]]+)(?:\|.*?)?\]\]/g)].map(m => m[1])
   let material = '', solution = '', stem = '', answer = ''

@@ -158,6 +158,7 @@ async def test_t08_same_name_deletion_purges_only_the_selected_document_or_space
 
 async def test_question_markdown_preserves_options_and_locks_retrieval_until_submission(client):
     text = (Path(__file__).parents[1] / "web/tests/banks/11408/q001.md").read_text(encoding="utf-8")
+    text = text.replace("## 参考答案\nB", "## 参考答案：B")
     space = await client.post("/api/spaces", json={"subject": "考研", "chapter": "队列"})
     root = "/api/spaces/" + space.json()["id"]
     doc = await client.post(root + "/documents", json={"name": "q001.md", "text": text})

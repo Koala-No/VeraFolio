@@ -2,7 +2,7 @@
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "VeraFolio",
   "mainBinaryName": "verafolio",
-  "version": "0.3.1",
+  "version": "0.5.0",
   "identifier": "local.openmind.workbench",
   "build": {
     "frontendDist": "../dist",
