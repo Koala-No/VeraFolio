@@ -72,11 +72,25 @@ case "$target" in
     cp src-tauri/target/apple-icons/ios/*.png "$icons/"
     if [[ $target == ios-check ]]; then
       pnpm exec tauri ios build --ci --target aarch64-sim --no-sign
-      app=("$project"/build/arm64/*.app)
-      [[ ${#app[@]} == 1 ]]
+      app=("$project"/build/arm64-sim/*.app)
+      [[ ${#app[@]} == 1 && -d ${app[0]} ]]
       check_app "${app[0]}" iPhoneSimulator
       artifact="VeraFolio_${version}_ios-simulator-arm64-unsigned.app.zip"
       ditto -c -k --keepParent "${app[0]}" "$out/$artifact"
+      if [[ ${GITHUB_ACTIONS-} == true ]]; then
+        device=$(xcrun simctl list devices available --json | node -e '
+          const devices = JSON.parse(require("fs").readFileSync(0)).devices
+          const phone = Object.values(devices).flat().find(d => d.name.startsWith("iPhone") && d.state === "Shutdown")
+          if (!phone) throw Error("No available iPhone Simulator")
+          process.stdout.write(phone.udid)')
+        trap 'xcrun simctl shutdown "$device"' EXIT
+        xcrun simctl bootstatus "$device" -b
+        xcrun simctl install "$device" "${app[0]}"
+        launched=$(xcrun simctl launch "$device" "$identifier")
+        sleep 8
+        kill -0 "${launched##* }"
+        xcrun simctl io "$device" screenshot "$out/ios-launch.png"
+      fi
     else
       pnpm exec tauri ios build --ci --target aarch64 --export-method app-store-connect \
         --config "{\"bundle\":{\"iOS\":{\"bundleVersion\":\"$APPLE_BUILD_NUMBER\"}}}"
