@@ -17,7 +17,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
-from .ingestion import MARKDOWN_HEADING, Unit, extract_figures, page_image, parse, pdf_crop
+from .ingestion import ANSWER_HEADING, FRONT_MATTER, MARKDOWN_HEADING, Unit, extract_figures, page_image, parse, pdf_crop, question_page
 from .vectors import (
     InvalidMaterial,
     PgVectorAdapter,
@@ -272,6 +272,8 @@ def _headings(name, pages):
     markdown = name.lower().endswith(".md")
     first = True
     for number, body in enumerate(pages, 1):
+        if markdown:
+            body = FRONT_MATTER.sub('', body, count=1)
         lines = [line for line in body.splitlines() if line.strip()]
         for line in lines[:2 if first else 1]:
             if markdown:
@@ -676,9 +678,12 @@ class KnowledgeVault:
             await QdrantHttpAdapter(self.qdrant).purge(space_id, version)
 
     async def reindex(self, space_id, consent):
+        from .quiz import allow_index_changes
+
         try:
             async with self.engine.begin() as db:
                 await self._changing_materials(db, space_id)
+                await allow_index_changes(db, space_id)
                 settings = await self._settings(db, space_id)
                 version = uuid4()
                 rows = await db.execute(
@@ -884,11 +889,24 @@ class KnowledgeVault:
                 headings = list(_headings(source.name, source.headings))
                 visible = {title for n, title in headings if n not in excluded}
                 hidden[source.id] = {title for n, title in headings if n in excluded} - visible
-        return [
-            (row.chapter, Citation(**_source_metadata(row, "document")), [tag for tag in row.topics if tag not in hidden[row.document_id]]
-             if row.limited else row.topics)
-            for row in rows
-        ]
+        cards = []
+        question = None
+        for row in rows:
+            citation = Citation(**_source_metadata(row, "document"))
+            if citation.document.lower().endswith(".md"):
+                if question and question.document_id == row.document_id:
+                    question.page_text += "\n\n" + row.page_text
+                    question.passage = ANSWER_HEADING.split(FRONT_MATTER.sub("", question.page_text), maxsplit=1)[0].rstrip()
+                    continue
+                citation.passage = FRONT_MATTER.sub("", row.page_text)
+                if not row.limited and row.page == 1 and question_page(row.page_text) is not None:
+                    question = citation
+                    citation.passage = ANSWER_HEADING.split(citation.passage, maxsplit=1)[0].rstrip()
+                elif not citation.passage:
+                    continue
+            topics = [tag for tag in row.topics if tag not in hidden[row.document_id]] if row.limited else row.topics
+            cards.append((row.chapter, citation, topics))
+        return cards
 
     async def import_question(self, db, space_id, question):
         await db.execute(
@@ -907,7 +925,7 @@ class KnowledgeVault:
             text("SELECT * FROM imported_questions WHERE space_id = :space ORDER BY id"),
             {"space": space_id},
         )
-        return [
+        questions = [
             {
                 "id": f"imported-{q.id}",
                 "topic": q.topic,
@@ -924,6 +942,26 @@ class KnowledgeVault:
             for q in rows
             if (card := sources.get((q.document_id, q.page_no))) and q.topic in card["topics"]
         ]
+        confirmed = {(q["citation"]["document_id"], q["prompt"]) for q in questions}
+        for (doc, _), card in sources.items():
+            citation = card["citation"]
+            if not citation["document"].lower().endswith(".md"):
+                continue
+            parsed = question_page(citation["page_text"])
+            if not parsed:
+                continue
+            prompt, options, answer = parsed
+            if (not prompt or len(set(options)) != 4 or not answer or "![" in citation["passage"]
+                    or (str(doc), prompt) in confirmed):
+                continue
+            questions.append({
+                "id": f"{doc}:{hashlib.sha256(citation['page_text'].encode()).hexdigest()}:bank",
+                "topic": card["topic"], "chapter": card["title"], "prompt": prompt,
+                "options": options, "answer": answer, "verification_status": "unverified",
+                "provenance": "imported", "citation": {**citation, "document_id": str(doc)},
+                "explanation": "请对照原始题库核验参考答案。", "hints": [],
+            })
+        return questions
 
     async def manifest(self, space_id: UUID, *, connection: AsyncConnection | None = None):
         async with self.engine.connect() if connection is None else nullcontext(connection) as db:
@@ -1031,11 +1069,13 @@ class KnowledgeVault:
     @staticmethod
     async def _changing_materials(db, space_id):
         # Serialize source changes with review, dispatch and final generated-card writes.
-        if not await db.scalar(
-            text("SELECT id FROM spaces WHERE id = :id FOR UPDATE"), {"id": space_id}
-        ):
+        chapter = await db.scalar(
+            text("SELECT chapter FROM spaces WHERE id = :id FOR UPDATE"), {"id": space_id}
+        )
+        if chapter is None:
             raise MissingMaterial("学习空间不存在")
         await db.execute(text("DELETE FROM tutor_requests WHERE space_id = :id"), {"id": space_id})
+        return chapter
 
     @staticmethod
     async def _forget_generated(db, space_id, document_id, pages=None):
@@ -1225,7 +1265,10 @@ class KnowledgeVault:
             scan_pages=[i for i, page in enumerate(pages, 1) if not page],
         )
         async with self.engine.begin() if connection is None else nullcontext(connection) as db:
-            await self._changing_materials(db, space_id)
+            active_chapter = await self._changing_materials(db, space_id)
+            if name.lower().endswith(".md") and question_page(pages[0]) is not None:
+                document.chapter = active_chapter
+                document.topics = [active_chapter]
             unchanged = set()
             if replacing:
                 document.id = replacing

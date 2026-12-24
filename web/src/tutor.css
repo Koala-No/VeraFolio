@@ -23,10 +23,11 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px;
+  gap: 8px;
   padding: 12px 12px 8px;
   border-radius: var(--radius-card);
   border: 1px solid var(--border-strong);
+  box-shadow: var(--card-shadow);
   background: var(--bg-surface);
 }
 .tutor-question { flex: 1 0 100%; color: var(--ink-muted); }

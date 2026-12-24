@@ -166,6 +166,9 @@ importers:
 
   .:
     dependencies:
+      '@micropython/micropython-webassembly-pyscript':
+        specifier: 1.29.0-6
+        version: 1.29.0-6
       '@tanstack/react-query':
         specifier: ^5
         version: 5.108.9(@types/react@19.3.4)(react@19.3.1)
@@ -545,6 +548,9 @@ packages:
     engines: {node: '>=20'}
     peerDependencies:
       '@mermaid-js/core': 13.0.0
+
+  '@micropython/micropython-webassembly-pyscript@1.29.0-6':
+    resolution: {integrity: sha512-kLwGPJFsLY/2aUPmzZxpvauFSmKc0SlJWVvvEttULR0poVQ6W9HV//1fUJyxrGWAxCVDw9aYqJ0LAog0ZLjYVA==}
 
   '@napi-rs/canvas-android-arm64@1.2.1':
     resolution: {integrity: sha512-CtM+0Xieqc8jMyIm6sPLbnvDut4/BmSAP+HQnbbwPcw3ZG+bY1NhwndtpOzAPcNbIPyWuiShSF99/Ja7vYeXbw==}
@@ -1842,6 +1848,8 @@ snapshots:
   '@mermaid-js/shared@13.0.0(@mermaid-js/core@13.0.0)':
     dependencies:
       '@mermaid-js/core': 13.0.0
+
+  '@micropython/micropython-webassembly-pyscript@1.29.0-6': {}
 
   '@napi-rs/canvas-android-arm64@1.2.1':
     optional: true

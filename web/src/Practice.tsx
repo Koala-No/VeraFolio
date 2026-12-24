@@ -1,11 +1,12 @@
 import { answerExplanation, lessonText } from './lessonText'
+import { QuestionText } from './AnswerMarkdown'
 import { Brief } from './LearnerMemory'
 import { Scratchpad } from './Ink'
 import { useLanguage, type Translate } from './language'
 import { useIsMutating, type UseMutateFunction } from '@tanstack/react-query'
 import { useContext, useEffect, useRef, useState } from 'react'
 import { AttemptGrade } from './AttemptGrade'
-import { QuestionChoices } from './Quiz'
+import { PracticeNumber, QuestionChoices } from './Quiz'
 import { choiceKeys, type Action, type Attempt, type Workbench, type PracticeCard, type VariantOrigin } from './api'
 import { Reading } from './Reading'
 import { Privacy, saveMessage, type SaveStatus, SyncStatus } from './Privacy'
@@ -13,7 +14,10 @@ import { practiceSelection, server } from './storage'
 import { Tutor, WidgetText } from './Tutor'
 
 export function variantLabel(t: Translate, origin: VariantOrigin, status: Attempt['verification_status']) {
-  if (origin.provenance === 'curated') return status === 'rule_verified' ? t('原文回忆 · 规则已核验', 'Source recall · Rule verified') : t('自编变式 · 已核验', 'Curated variant · Verified')
+  if (origin.provenance === 'curated') {
+    if (status === 'unverified') return t('未核验 · 仅供练习', 'Unverified · Practice only')
+    return status === 'rule_verified' ? t('学科包应用题 · 规则已核验', 'Subject pack · Rule verified') : t('自编变式 · 已核验', 'Curated variant · Verified')
+  }
   if (origin.provenance === 'imported') return t('个人题库 · 已确认', 'My question bank · Confirmed')
   const source = t('AI 生成变式', 'AI variant')
   return source + (status === 'rule_verified' ? t(' · 规则已核验', ' · Rule verified') : t(' · 待核验 · 仅供练习', ' · Unverified · Practice only'))
@@ -21,7 +25,7 @@ export function variantLabel(t: Translate, origin: VariantOrigin, status: Attemp
 
 export function promptUnderTopic(prompt: string, { topic, verification_status }: Pick<Attempt, 'topic' | 'verification_status'>) {
   const prefix = topic + ' · '
-  return !server && verification_status === 'rule_verified' && prompt.startsWith(prefix)
+  return !server && (verification_status === 'rule_verified' || verification_status === 'unverified') && prompt.startsWith(prefix)
     ? prompt.slice(prefix.length)
     : prompt
 }
@@ -109,12 +113,12 @@ export function Practice({ card, space, study, pending: updating }: PracticeProp
       <header className="quiz-header">
         <div>
           <h1>{lesson(topic)}</h1>
-          <span>{variantLabel(t, card, card.verification_status)}</span>
+          <span>{variantLabel(t, card, card.verification_status)}</span> · <PracticeNumber previous={card.previous_attempts}/>
         </div>
       </header>
       {attempt && feedback ? (
         <>
-          <p className="practice-prompt">{prompt}</p>
+          <div className="practice-prompt"><QuestionText text={prompt}/></div>
           <AttemptGrade
             attempt={attempt}
             grade={feedback}
@@ -156,7 +160,7 @@ export function Practice({ card, space, study, pending: updating }: PracticeProp
       ) : (
         <>
           <fieldset className="question" disabled={pending}>
-            <legend>{prompt}</legend>
+            <legend><QuestionText text={prompt}/></legend>
             <QuestionChoices question={card} lesson={lesson} selected={sheet[0]} pick={pick} />
             <div className="answer-flags">
               <button

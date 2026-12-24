@@ -7,6 +7,16 @@
   overflow-wrap: anywhere;
 }
 .vf-answer p { white-space: pre-line; }
+.vf-question-text { white-space: pre-wrap; min-width: 0; overflow-wrap: anywhere; }
+.vf-question-text .katex, .vf-question-text .katex-display {
+  display: inline-block;
+  vertical-align: middle;
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+.vf-question-text code { font-family: var(--font-mono); background: var(--selected); }
+.vf-practice-number { font: 500 13px/1.55 var(--font-body); color: var(--ink-muted); }
 .vf-answer a { color: var(--accent); text-decoration: underline; text-underline-offset: .16em; }
 .vf-answer hr { border-color: var(--border-strong); }
 .vf-answer .task-list-item { list-style: none; }
@@ -34,6 +44,13 @@
   font: 13px var(--font-body);
 }
 .vf-answer-code pre { padding-top: 0; background: transparent; white-space: pre; }
+.vf-diagram-source {
+  max-width: 100%;
+  color: var(--ink-muted);
+  font: 14px/1.6 var(--font-body);
+}
+.vf-diagram-source pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.vf-diagram-source summary { color: var(--accent); padding-block: 11px; cursor: pointer; }
 @media (max-width: 600px) {
   .vf-answer { font-size: 16px; }
 }

@@ -16,9 +16,48 @@
 .om-trace summary svg:last-child { margin-left: auto; }
 .om-trace[open] summary svg:last-child { transform: rotate(180deg); }
 .om-trace fieldset { min-width: 0; display: grid; gap: 10px; }
-.om-trace-editor { margin-block: 6px 14px; }
+.om-trace-workspace { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; margin-top: 12px; }
+.om-trace-editor { align-content: start; }
+.om-trace-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.om-trace-actions button { flex: 1 1 auto; padding-inline: 8px; }
+.om-trace-dialog {
+  width: min(1140px, 94vw);
+  max-width: none;
+  max-height: 92dvh;
+  margin: auto;
+  padding: 20px 24px 24px;
+  color: var(--ink-primary);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-card);
+  box-shadow: 0 18px 72px rgb(15 22 38 / 22%);
+  overscroll-behavior: contain;
+}
+.om-trace-dialog::backdrop { background: rgb(16 22 32 / 35%); }
+.om-trace-dialog header {
+  display: flex; align-items: center; gap: 8px;
+  font-weight: 600; font-size: 17px; padding-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+}
+.om-trace-dialog header button { margin-left: auto; }
+.om-trace-dialog .om-trace-workspace { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; margin-top: 18px; }
+.om-trace-dialog .om-trace-view {
+  min-width: 0;
+  border-left: 1px solid var(--border);
+  padding-inline-start: 24px;
+}
+.om-trace-dialog h3 { font-size: 15px; font-weight: 600; margin-bottom: 12px; }
+.om-trace-view [role=alert] { white-space: pre-wrap; }
+.om-trace-view [role=alert] button { margin-top: 8px; }
+.om-verify-send { display: grid; gap: 8px; font-size: 14px; }
+@media (max-width: 780px) {
+  .om-trace-dialog { width: 100%; max-height: 100dvh; border: none; border-radius: 0; padding: 12px 16px 24px; }
+  .om-trace-dialog .om-trace-workspace { grid-template-columns: minmax(0, 1fr); gap: 18px; margin-top: 12px; }
+  .om-trace-dialog .om-trace-view { padding: 0; border: none; }
+  .om-trace-dialog .om-trace-code textarea { height: 30dvh; }
+}
 .om-trace label { min-width: 0; color: var(--ink-muted); font-size: 13px; }
-.om-trace :is(select, input:not([type=checkbox]), textarea) {
+.om-trace :is(select, input:not([type=checkbox], [type=range]), textarea) {
   display: block;
   width: 100%;
   min-width: 0;
@@ -33,15 +72,48 @@
 .om-trace-run { display: flex; align-items: end; gap: 8px; flex-wrap: wrap; }
 .om-trace-run label { flex: 1 1 120px; }
 .om-trace-run button { flex: 1 0 auto; }
-.om-trace :is(code, textarea, .om-trace-array) { font: 14px/1.625 var(--font-mono); }
-.om-trace textarea { margin-top: 4px; resize: vertical; white-space: pre; background: var(--bg-sidebar); border-color: var(--border); }
+.om-trace :is(pre, code, textarea, .om-trace-array) { font: 14px/1.625 var(--font-mono); }
+.om-trace-code {
+  display: grid;
+  grid-template-columns: 3.5em minmax(0, 1fr);
+  margin-top: 4px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-ctrl);
+  overflow: hidden;
+}
+.om-trace-code:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; }
+.om-line-numbers {
+  position: relative;
+  overflow: hidden;
+  text-align: right;
+  background: var(--bg-sidebar);
+  border-right: 1px solid var(--border);
+  user-select: none;
+}
+.om-line-numbers pre { position: absolute; inset: 8px 7px auto auto; }
+.om-trace .om-trace-code textarea {
+  resize: vertical;
+  min-height: 96px;
+  padding: 8px 10px;
+  tab-size: 4;
+  border: none;
+  outline: none;
+  border-radius: 0;
+  white-space: pre;
+  background: linear-gradient(var(--accent-soft), var(--accent-soft)) 0 0/100% 1.625em no-repeat local;
+}
+.om-stdout { padding: 10px 12px; background: var(--bg-sidebar); border-radius: var(--radius-ctrl); }
+.om-stdout span { display: block; font-size: 13px; color: var(--ink-muted); margin-bottom: 4px; }
+.om-stdout pre { white-space: pre-wrap; }
 .om-snapshot {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 8px;
 }
 .om-snapshot nav {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 4px 8px;
   align-items: center;
   justify-content: space-between;
   font-size: 13px;
@@ -51,28 +123,36 @@
 }
 .om-snapshot nav span { text-align: center; }
 .om-snapshot nav button { padding: 0; }
+.om-progress-row { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; }
+.om-progress-row input { flex: 1; min-width: 0; }
+.om-snapshot .om-current-line { justify-content: start; text-align: left; padding: 0; background: var(--accent-soft); }
 .om-snapshot code[aria-current=step] {
   display: flex;
   gap: 12px;
   padding: 8px 12px;
-  background: var(--bg-hover);
   border-radius: var(--radius-ctrl);
   white-space: pre-wrap;
 }
 .om-snapshot code[aria-current=step] span { color: var(--ink-muted); }
-.om-trace-array { display: flex; align-items: center; gap: 12px; overflow-x: auto; }
-.om-trace-array div { display: flex; gap: 4px; }
+.om-trace-array { display: flex; align-items: end; gap: 12px; overflow-x: auto; }
+.om-trace-array > code { margin-bottom: 12px; }
+.om-trace-array > div { display: flex; align-items: end; gap: 4px; }
+.om-trace-slot { text-align: center; }
+.om-trace-array .om-trace-slot > small { color: var(--accent); }
 .om-trace-array [data-stack=true] { flex-direction: column-reverse; }
 .om-trace-array [data-stack=true] small { float: left; width: 30px; margin-right: 8px; }
 .om-trace-array span {
-  min-width: 36px;
-  padding: 2px 6px;
+  display: block;
+  min-width: 40px;
+  padding: 4px 6px;
+  border: 1px solid var(--border-strong);
   text-align: center;
   background: var(--bg-sidebar);
   border-radius: var(--radius-ctrl);
   white-space: nowrap;
 }
 .om-trace-array small { display: block; font-size: 12px; color: var(--ink-muted); }
+.om-trace-array span[data-change=true] { border-color: var(--accent); background: var(--accent-soft); }
 .om-trace-values { display: flex; flex-wrap: wrap; gap: 4px 16px; }
 .om-trace-values:empty { display: none; }
 .om-snapshot [data-change=true] { color: var(--accent); }
@@ -81,3 +161,4 @@
 .om-prediction legend { margin-bottom: 6px; }
 .om-heap { overflow: auto; max-height: 340px; background: var(--bg-sidebar); border-radius: var(--radius-card); }
 .om-heap svg { margin: auto; display: block; font: 13px var(--font-mono); fill: currentColor; }
+.om-heap svg[data-fit=true] { max-width: 100%; height: auto; }

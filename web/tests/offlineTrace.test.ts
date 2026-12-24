@@ -3,6 +3,17 @@ import assert from 'node:assert/strict'
 import { programs } from './tracePrograms.ts'
 import { offlineTrace } from '../src/offlineTrace.ts'
 
+test('offline Python traces keep print output local to each step and bound its size', () => {
+  const frames = offlineTrace('a = 1\nb = 2\nprint(a + b)\na = 4\nprint(a, input, None)\nprint()', [5, 8])
+  assert.equal(frames[1].stdout, undefined)
+  assert.equal(frames[2].event, 'io')
+  assert.equal(frames[2].stdout, '3\n')
+  assert.equal(frames[3].stdout, '3\n')
+  assert.equal(frames[5].stdout, '3\n4 [5, 8] None\n\n')
+  assert.throws(() => offlineTrace('print(input)\n'.repeat(40), Array(64).fill(1)), /4096/)
+  assert.throws(() => offlineTrace('print(1) or unknown()', []), /Unsupported expression/)
+})
+
 test('node aliases survive a rotation and cyclic snapshots keep their original source lines', () => {
   const frames = offlineTrace(`# insert
 root = Node(input[0])

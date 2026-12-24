@@ -18,6 +18,15 @@ export type FolderEntry = { path: string; hash: string }
 export type FolderLink = FolderEntry & { id: string }
 export type FolderPlan = { changes: FolderLink[]; removed: string[] }
 
+export const materialFormats = ['PDF', 'DOCX', 'PPTX', 'XLSX', 'TXT', 'MD', 'EPUB', 'XMind', 'MM', 'OPML', 'PNG', 'JPG', 'JPEG', 'WebP']
+const extensions = new Set(materialFormats.map(format => '.' + format.toLowerCase()))
+export const materialAccept = [...extensions].join(',')
+
+export function isMaterialPath(path: string) {
+  return !path.split('/').some(p => !p || p.startsWith('.') || p.startsWith('~$')) &&
+    extensions.has(path.slice(path.lastIndexOf('.')).toLowerCase())
+}
+
 export async function planFolder(db: LocalVaultPort, space: string, entries: FolderEntry[]): Promise<FolderPlan> {
   const rows = await db.select<{ path: string; id: string; hash: string | null }>(
     `SELECT path, f.id, json_extract(d.body,'$.source_hash') AS hash FROM folder_sources f
@@ -26,8 +35,7 @@ export async function planFolder(db: LocalVaultPort, space: string, entries: Fol
   const seen = new Set<string>()
   const changes: FolderLink[] = []
   for (const { path, hash } of entries) {
-    if (path.split('/').some(p => !p || p.startsWith('.') || p.startsWith('~$')) ||
-        !/\.(pdf|docx|pptx|xlsx|md|epub|xmind|mm|opml|png|jpe?g|webp)$/i.test(path)) continue
+    if (!isMaterialPath(path)) continue
     if (seen.has(path) || !/^[a-f0-9]{64}$/.test(hash) || /[:\\\0]/.test(path))
       throw new Error('目录清单无效，请重新扫描。')
     seen.add(path)

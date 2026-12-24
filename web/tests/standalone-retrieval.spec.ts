@@ -1,6 +1,76 @@
 import { expect, test } from '@playwright/test'
 import { openPane, openSettings } from './nav'
 
+test('LocalVault requires a new embedding preview after switching accounts at the same endpoint', async ({page}) => {
+  const sent: string[] = []
+  await page.route('https://vectors.example/**', route => {
+    const {input} = route.request().postDataJSON()
+    if (!input) return route.fulfill({json:{choices:[{message:{content:'OK'}}]}})
+    if (input[0] !== 'OK') sent.push(route.request().headers().authorization)
+    return route.fulfill({json:{data:input.map((_:string,index:number)=>({index,embedding:[1,2,3]}))}})
+  })
+  await page.goto('/')
+  const result = await page.evaluate(async () => {
+    const { localRequest } = await import('../src/localVault.ts')
+    const { configureProvider } = await import('../src/providers.ts')
+    const { EmbeddingApproval } = await import('../src/api.ts')
+    const {id} = await localRequest<{id:string}>('','POST',{subject:'考研',chapter:'队列'})
+    const path = '/' + id
+    await localRequest(path+'/documents','POST',{name:'笔记.txt',text:'待核对片段'})
+    const setup = (key:string) => configureProvider('https://vectors.example/v1',key,
+      {main:'chat',task:'chat',embedding:'sem',backups:[]},[],'课程',true,false)
+    const rebuild = (embedding_consent?:InstanceType<typeof EmbeddingApproval>['preview']) =>
+      localRequest(path+'/retrieval','POST',{embedding_consent})
+    const preview = (error:unknown) => {
+      if (!(error instanceof EmbeddingApproval)) throw error
+      return error.preview
+    }
+    await setup('class-a')
+    const first = await rebuild().then(()=>{throw new Error('No preview')},preview)
+    await setup('class-b')
+    const second = await rebuild(first).then(()=>{throw new Error('Stale preview accepted')},preview)
+    await rebuild(second)
+    return {first,second}
+  })
+  expect(result.first.revision).not.toBe(result.second.revision)
+  expect(result.first.passages).toEqual(['待核对片段'])
+  expect(JSON.stringify(result)).not.toContain('class-')
+  expect(sent).toEqual(['Bearer class-b'])
+})
+
+test('LocalVault retrieves paraphrases without matching filler or excluded text', async ({ page }) => {
+  await page.goto('/')
+  const hits = await page.evaluate(async () => {
+    const { localRequest } = await import('../src/localVault.ts')
+    const { id } = await localRequest<{id:string}>('', 'POST', {subject:'算法',chapter:'图与树'})
+    const path = '/' + id
+    const text = [
+      '广度优先搜索按层次遍历图，常借助队列。',
+      '深度优先搜索沿边向前探索，遇到已走过的结点就回溯。',
+      '逐层探索周围的顶点。禁止召回这一页。',
+      '后进先出是一种存取顺序。',
+      '无法用一把锁保护相互依赖的两个操作。',
+    ].join('\n\n')
+    const doc = await localRequest<{id:string}>(path+'/documents', 'POST', {name:'讲义', text})
+    await localRequest(path+'/documents/'+doc.id, 'PATCH', {excluded_pages:[3]})
+    async function search(query:string) {
+      const citations = await localRequest<{page:number}[]>(path+'/search','POST',{query})
+      return citations.map(hit => hit.page)
+    }
+    const plain = await search('最后加入的先拿出来')
+    await localRequest(path+'/domain', 'PUT', {pack:'11408',preset:'',skills:[]})
+    return { plain, graph:await search('逐层探索周围的顶点'), backtrack:await search('ＤＦＳ'),
+      blank:await search('  \t '), filler:await search('这个是什么意思？'), unknown:await search('北极熊为什么不能飞') }
+  })
+  expect(hits.plain[0]).toBe(4)
+  expect(hits.graph[0]).toBe(1)
+  expect(hits.graph).not.toContain(3)
+  expect(hits.backtrack[0]).toBe(2)
+  expect(hits.blank).toEqual([])
+  expect(hits.filler).toEqual([])
+  expect(hits.unknown).toEqual([])
+})
+
 test('LocalVault ranks lexically related units across reload and excludes pages before ranking', async ({ page }) => {
   await page.goto('/')
   const space = await page.evaluate(async () => {

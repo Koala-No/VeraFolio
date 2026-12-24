@@ -165,6 +165,20 @@ function Surface({target,heading,children,aid}: {target:Target;heading?:ReactNod
     apply(change)
   }
 
+  const writing = expanded && tool !== 'pan'
+  function endStroke() {
+    const current = gesture.current
+    if (!current) return
+    gesture.current = null
+    const node = canvas.current!
+    if (node.hasPointerCapture(current.pointer)) node.releasePointerCapture(current.pointer)
+    paint(node,ink.data!)
+  }
+  function choose(mode: Tool) {
+    endStroke()
+    setTool(mode)
+    if (mode === 'pan') setTouch(false)
+  }
   function point(e:PointerEvent<HTMLCanvasElement>) {
     const current = gesture.current
     if (e.pointerId !== current?.pointer) return
@@ -182,7 +196,7 @@ function Surface({target,heading,children,aid}: {target:Target;heading?:ReactNod
     }
   }
   function start(e:PointerEvent<HTMLCanvasElement>) {
-    if (!ink.data || tool === 'pan' || gesture.current || (e.pointerType === 'touch' && !touch)) return
+    if (!writing || !ink.data || gesture.current || (e.pointerType === 'touch' && !touch) || e.button !== 0) return
     if (e.isTrusted) e.currentTarget.setPointerCapture(e.pointerId)
     const style = tool === 'highlighter' ? {tool, color:'#eab308',width:17} as const
       : {tool:'pen',color:'#1d4ed8',width:4} as const
@@ -207,8 +221,11 @@ function Surface({target,heading,children,aid}: {target:Target;heading?:ReactNod
   const label = scratch ? t('演算草稿纸','Scratchpad') : t('手写批注','Passage ink')
   const redo = t('重做','Redo')
   const clear = t('清空','Clear')
-  const modeStatus = tool !== 'pan' && <div className="ink-mode">
-    {modes.find(([mode])=>mode===tool)![1]} · {touch ? t('手指书写已开启','Finger drawing on') : t('手指书写已关闭','Finger drawing off')}
+  const modeStatus = expanded && <div className="ink-mode">
+    {writing ? <>
+      {modes.find(([mode])=>mode===tool)![1]} · {touch ? t('手指书写已开启','Finger drawing on') : t('仅鼠标和触控笔','Mouse and pen only')}
+      <button type="button" onClick={() => choose('pan')}>{t('停止书写','Stop drawing')}</button>
+    </> : t('书写已关闭，可滚动。选择画笔开始书写。','Drawing off. Scroll or choose a pen to draw.')}
   </div>
   const saved = <span aria-live="polite" className={expanded && showActions ? 'om-muted-note' : 'sr-only'}>
       {save.isPending ? t('保存中…','Saving…')
@@ -229,15 +246,18 @@ function Surface({target,heading,children,aid}: {target:Target;heading?:ReactNod
       {heading}
       <button type="button" aria-label={label} title={label} aria-controls={toolsId} aria-expanded={expanded}
         onClick={() => {
-          setTool('pan')
+          choose('pan')
           setExpanded(!expanded)
         }}><PenLine aria-hidden/></button>
     </div>}
     <div id={toolsId} className="ink-drawer" inert={!expanded}>
       <div className="ink-tools">
         {modes.map(([mode,name,Icon])=><button type="button" key={mode} disabled={!ink.data}
-          aria-label={name} title={name} aria-pressed={tool===mode} onClick={()=>setTool(mode)}><Icon aria-hidden/></button>)}
-        <button type="button" aria-label={finger} title={finger} aria-pressed={touch} onClick={()=>setTouch(!touch)}>
+          aria-label={name} title={name} aria-pressed={tool===mode} onClick={()=>choose(mode)}><Icon aria-hidden/></button>)}
+        <button type="button" aria-label={finger} title={finger} aria-pressed={touch} onClick={()=>{
+          if (touch) choose('pan')
+          else { choose(tool === 'pan' ? 'pen' : tool); setTouch(true) }
+        }}>
           <Pointer aria-hidden/>
         </button>
         <button type="button" aria-label={undo} title={undo} disabled={!past.current.length} onClick={()=>{
@@ -253,7 +273,7 @@ function Surface({target,heading,children,aid}: {target:Target;heading?:ReactNod
     {save.error && <button type="button" onClick={()=>save.mutate()}>{t('笔迹未保存，重试','Retry saving strokes')}</button>}
     <div className={scratch ? 'ink-sheet' : 'ink-page'} data-ink={expanded || ink.data?.length !== 0}>
       {children}
-      <canvas ref={canvas} aria-label={label} style={{pointerEvents:tool==='pan'?'none':'auto',touchAction:tool==='pan'?'auto':'none'}}
+      <canvas ref={canvas} aria-label={label} style={{pointerEvents:writing?'auto':'none',touchAction:writing && touch?'none':'auto'}}
         onPointerDown={start} onPointerMove={point} onPointerCancel={finish} onLostPointerCapture={finish} onPointerUp={finish}/>
     </div>
     {scratch && <div className="ink-actions">{saved}{actions}</div>}
@@ -264,7 +284,7 @@ function Surface({target,heading,children,aid}: {target:Target;heading?:ReactNod
 
 export function InkLayer({citation,heading,children}: {citation?:Citation; heading?:ReactNode; children:ReactNode}) {
   const {space,staleSources} = useContext(Privacy)!
-  if (!citation || staleSources) return <>{heading}{children}</>
+  if (!citation || staleSources) return <>{heading && <div className="om-reading-title">{heading}</div>}{children}</>
   const target = {document_id:citation.document_id ?? space, unit_index:citation.page, question_id:null}
   return <Surface key={JSON.stringify(target)} target={target} heading={heading}>{children}</Surface>
 }

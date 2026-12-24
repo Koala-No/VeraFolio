@@ -9,6 +9,7 @@ import './updates.css'
 const interval = 6 * 60 * 60 * 1000
 const checkedKey = 'verafolio:current:' + version
 const skippedKey = 'verafolio:skipped-update'
+const platform = import.meta.env.TAURI_ENV_PLATFORM
 
 const failures = {
   network: ['无法连接 GitHub。请检查网络后重试。', 'Cannot reach GitHub. Check your connection and retry.'],
@@ -66,7 +67,7 @@ function useUpdates() {
     queryKey: ['updates', version],
     // About may mount after a background failure where data stayed undefined.
     notifyOnChangeProps: ['data', 'error', 'isFetching'],
-    enabled: import.meta.env.PROD && online && !install.isPending,
+    enabled: import.meta.env.PROD && platform !== 'ios' && online && !install.isPending,
     staleTime: interval,
     refetchInterval: interval,
     refetchOnWindowFocus: query => query.state.status !== 'error',
@@ -101,6 +102,10 @@ export function UpdateControls({ about = false }: { about?: boolean }) {
   const { t } = useLanguage()
   const { online, check, install, progress, dismiss } = useContext(UpdateContext)!
   const busy = useIsMutating() > 0
+  if (platform === 'ios') return <p>{t(
+    '请在 App Store 或 TestFlight 中更新知隅。',
+    'Update VeraFolio in the App Store or TestFlight.',
+  )}</p>
   const latest = check.data
   const active = install.variables === latest
   const done = active && install.data
@@ -111,6 +116,10 @@ export function UpdateControls({ about = false }: { about?: boolean }) {
     if (install.isPending) return native
       ? t(`正在下载 ${progress}%`, `Downloading ${progress}%`)
       : t('正在准备网页更新…', 'Preparing the web update…')
+    if (done === 'installer' && platform === 'macos') return t(
+      '请先退出知隅，再将磁盘映像中的 VeraFolio 拖入“应用程序”并确认替换。',
+      'Quit VeraFolio, then drag it from the disk image to Applications and confirm replacement.',
+    )
     if (done === 'installer') return t('请按系统提示确认安装，应用可能会自动关闭。', 'Confirm installation when prompted. The app may close automatically.')
     if (done === 'download') return t('已开始下载网页版部署包。请解压后更新网站。', 'Web build ZIP download started. Extract it to update your site.')
     if (done === 'reload') return t('正在刷新网页…', 'Reloading…')

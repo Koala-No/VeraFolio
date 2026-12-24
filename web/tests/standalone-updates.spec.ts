@@ -1,17 +1,31 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import manifest from '../package.json' with { type: 'json' }
 import { openSettings } from './nav'
 
-test.beforeEach(async ({ page }) => {
+async function productionUpdates(page: Page, platform: string) {
   // Exercise the production schedule without enabling automatic checks in development.
   await page.route('**/src/Updates.tsx*', async route => {
     const response = await route.fetch()
     const body = (await response.text()).replace('import.meta.env.PROD', 'true')
+      .replace('import.meta.env.TAURI_ENV_PLATFORM', JSON.stringify(platform))
     await route.fulfill({ response, body })
   })
+}
+
+test('iOS directs learners to App Store or TestFlight without checking GitHub', async ({ page }) => {
+  await productionUpdates(page, 'ios')
+  let checks = 0
+  await page.route('https://api.github.com/**', route => { checks++; return route.abort() })
+  await page.goto('/')
+  await openSettings(page)
+  await page.getByRole('button', { name: '关于', exact:true }).click()
+  await expect(page.getByText('请在 App Store 或 TestFlight 中更新知隅。')).toBeVisible()
+  await expect(page.getByRole('button', { name: '检查更新' })).toHaveCount(0)
+  expect(checks).toBe(0)
 })
 
 test('reconnecting offers an update without disturbing a draft, and About can install a skipped release', async ({ page }, info) => {
+  await productionUpdates(page, 'windows')
   await page.addInitScript(() => Object.defineProperty(navigator, 'onLine', { value: false, configurable: true }))
   await page.goto('/')
   const draft = page.getByLabel('向 AI 追问')
@@ -73,6 +87,7 @@ test('reconnecting offers an update without disturbing a draft, and About can in
 })
 
 test('a manual web check bypasses the recent result and downloads the official build only on request', async ({ page, context }) => {
+  await productionUpdates(page, 'web')
   const [major, minor, patch] = manifest.version.split('.').map(Number)
   const next = [major, minor, patch + 1].join('.')
   let published = manifest.version
@@ -113,6 +128,7 @@ test('a manual web check bypasses the recent result and downloads the official b
 })
 
 test('About shows a failed background check and allows a retry after opening settings', async ({ page }) => {
+  await productionUpdates(page, 'web')
   let attempts = 0
   await page.route('https://api.github.com/**', route => ++attempts === 1
     ? route.fulfill({ status: 503 }) : route.fulfill({ json: [] }))

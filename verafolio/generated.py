@@ -6,6 +6,7 @@ from fastapi import HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy.dialects.postgresql import insert
 
+from .ingestion import FRONT_MATTER, question_page
 from .quiz import drafts
 from .study import digest, fingerprint, source_spans
 
@@ -22,6 +23,12 @@ class GenerateQuiz(BaseModel, extra="forbid"):
 
 
 NUMBER = re.compile(r"(?<![a-zA-Z0-9_.])[-+]?[0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?")
+OPPOSITES = (
+    ("增加", "减少"), ("大于", "小于"), ("高于", "低于"), ("上升", "下降"), ("最小", "最大"),
+    ("至少", "至多"), ("正比", "反比"), ("相同", "不同"), ("允许", "禁止"), ("上限", "下限"),
+    ("输入", "输出"), ("first", "last"), ("increase", "decrease"), ("higher", "lower"),
+    ("minimum", "maximum"),
+)
 
 
 def quiz_lines(body):
@@ -30,7 +37,7 @@ def quiz_lines(body):
         if role != "text":
             continue
         line = text.rstrip("。！？!?.").strip()
-        if len(line) < 2 or not any(c.isalnum() for c in line):
+        if len(line) < 2 or not any(c.isalnum() for c in line) or re.search(r"!\[|\]\(|`|\*\*", line):
             continue
         if "=" in line:
             for prior in other:
@@ -47,20 +54,33 @@ def quiz_lines(body):
         yield line, None
 
 
-def recall(line, quantity, seed, english):
+def recall(line, quantity, distract, english):
     if quantity:
         end = quantity.end()
         clause = re.split(r"[，；;]|,(?![0-9])", line[end:], maxsplit=1)[0]
         blank = line[:quantity.start()] + "____" + clause
         term = quantity[0]
-        alternative = next((n[0] for n in NUMBER.finditer(line, end + len(clause)) if n[0] != term), term)
-        proposal = alternative if seed % 2 else term
+        alternative = next((n[0] for n in NUMBER.finditer(line, end + len(clause)) if n[0] != term),
+                           term[:-1] + str((int(term[-1]) + 1) % 10))
     else:
-        phrase = re.search(r"(?:是指|称为|等于|指向|表示|嵌入|是|为|公式|[：:，；/]|\s)\s*(\S.{1,47})$", line)
-        if not phrase:
-            return (f'Does the source mention “{line}”?' if english else f"原文提到了「{line}」吗？"), "√"
-        proposal = term = phrase[1]
-        blank = line[:phrase.start(1)] + "____"
+        for left, right in OPPOSITES:
+            if left in line or right in line:
+                term, alternative = (left, right) if left in line else (right, left)
+                blank = line.replace(term, "____", 1)
+                break
+        else:
+            phrase = re.search(r"(?:是指|称为|等于|指向|表示|嵌入|是|为|公式|[：:，；/]|\s)\s*(\S.{1,47})$", line)
+            if not phrase:
+                if distract:
+                    return (f'Does the source omit “{line}”?' if english else f"原文没有提到「{line}」吗？"), "×"
+                return (f'Does the source mention “{line}”?' if english else f"原文提到了「{line}」吗？"), "√"
+            term = phrase[1]
+            blank = line[:phrase.start(1)] + "____"
+            if distract:
+                return (f'Does filling “{blank}” with “{term}” contradict the source?'
+                        if english else f"「{blank}」填入「{term}」与原文不符吗？"), "×"
+            alternative = term
+    proposal = alternative if distract else term
     prompt = (f'According to the source, does “{proposal}” fill the blank in “{blank}”?'
               if english else f"按原文，「{blank}」的空格应填「{proposal}」吗？")
     return prompt, "√" if proposal == term else "×"
@@ -75,12 +95,13 @@ async def generate_quiz(db, vault, state, scope, verify):
     if not scope.topics <= available:
         raise HTTPException(409, "请核对考点范围。")
     bank = await vault.question_bank(db, state.id, [
-        {"title": chapter, "citation": source.model_dump(), "topics": topics}
+        {"title": chapter, "citation": source.model_dump(), "topics": topics,
+         "topic": next((topic for topic in topics if topic in scope.topics), chapter)}
         for chapter, source, topics in pages
     ])
     questions = [
         dict(q, generated=True) for q in bank
-        if q["verification_status"] == "user_confirmed" and q["chapter"] in scope.chapters
+        if (q["verification_status"] == "user_confirmed" or q["id"].endswith(":bank")) and q["chapter"] in scope.chapters
         and q["topic"] in scope.topics
     ][:scope.count]
     english = scope.output_language == "en-US"
@@ -91,13 +112,20 @@ async def generate_quiz(db, vault, state, scope, verify):
         if not matches:
             continue
         version = fingerprint(source.model_dump())
-        for line, quantity in quiz_lines(source.page_text):
+        body = source.page_text
+        if source.document.lower().endswith(".md"):
+            if question_page(body) is not None:
+                continue
+            body = FRONT_MATTER.sub("", body)
+        for line, quantity in quiz_lines(body):
             if len(questions) == scope.count:
                 break
             topic = matches[len(questions) % len(matches)]
             expression = re.fullmatch(r"(\d{1,8}\s*[-+*]\s*\d{1,8})\s*=\s*(-?\d{1,16})", line)
             identity = [str(source.document_id), source.page, line]
-            key = digest(["arithmetic" if expression else "recall", *identity, version, topic, scope.output_language])
+            distract = not expression and int(digest(line)[-1], 16) % 2 == 1
+            kind = "arithmetic" if expression else f"recall-2-{str(distract).lower()}"
+            key = digest([kind, *identity, version, topic, scope.output_language])
             if any(q["id"] == "generated-" + key for q in questions):
                 continue
             # Preserve arithmetic option order even when the source revision changes.
@@ -110,7 +138,7 @@ async def generate_quiz(db, vault, state, scope, verify):
                 answer = "ABCD"[seed % 4]
                 status = await asyncio.to_thread(verify, f"print({lhs})", options[seed % 4])
             else:
-                prompt, answer = recall(line, quantity, seed, english)
+                prompt, answer = recall(line, quantity, distract, english)
                 options = ["√", "×"]
                 status = "unverified"
             questions.append(dict(

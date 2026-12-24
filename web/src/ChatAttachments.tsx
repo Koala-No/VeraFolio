@@ -1,4 +1,5 @@
 import { X } from 'lucide-react'
+import { images as limits } from '../../verafolio/chat.json'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useLanguage } from './language'
@@ -66,10 +67,10 @@ export function useChatAttachments() {
   const add = useCallback((files: File[]) => {
     if (!files.length) return
     setDraft(current => {
-      if (current.items.length + files.length > 4) return { ...current, issue: 'count' }
+      if (current.items.length + files.length > limits.count) return { ...current, issue: 'count' }
       if (files.some(file => !/^image\/(?:jpeg|png|webp)$/.test(file.type))) return { ...current, issue: 'format' }
       const items = [...current.items, ...files.map(file => ({ file }))]
-      if (files.some(file => file.size > 4 * MiB) || items.reduce((sum, item) => sum + bytes(item), 0) > 8 * MiB)
+      if (files.some(file => file.size > limits.singleMiB * MiB) || items.reduce((sum, item) => sum + bytes(item), 0) > limits.totalMiB * MiB)
         return { ...current, issue: 'size' }
       return { items, issue: null }
     })
@@ -83,13 +84,16 @@ export function useChatAttachments() {
     })
   }, [])
   const error = issue && {
-    count: t('每条消息最多添加 4 张图片。', 'Attach up to 4 images per message.'),
-    size: t('每张图片最多 4 MiB，合计最多 8 MiB。', 'Use up to 4 MiB per image and 8 MiB in total.'),
+    count: t(`每条消息最多添加 ${limits.count} 张图片。`, `Attach up to ${limits.count} images per message.`),
+    size: t(`每张图片最多 ${limits.singleMiB} MiB，合计最多 ${limits.totalMiB} MiB。`,
+      `Use up to ${limits.singleMiB} MiB per image and ${limits.totalMiB} MiB in total.`),
     format: t('请选择 JPEG、PNG 或 WebP 图片。', 'Choose a JPEG, PNG or WebP image.'),
     dimensions: t('图片长边不能超过 8192 像素，总像素不能超过 2400 万。', 'Images must be at most 8192 px per side and 24 megapixels.'),
     invalid: t('无法读取图片，请检查文件内容与格式。', 'Could not read the image. Check its contents and format.'),
   }[issue]
   const preview = (items.length > 0 || error) ? <div className="vf-chat-files">
+    <span>{t('图片', 'Images')} {items.length}/{limits.count} · {t('剩余', 'Remaining')} {Math.floor((limits.totalMiB -
+      items.reduce((sum, item) => sum + bytes(item), 0) / MiB) * 10) / 10} MiB</span>
     <ChatImages attachments={attachments} remove={target =>
       setDraft(current => ({ items: current.items.filter(item => item !== target), issue: null }))} />
     {next && <span role="status">{t('正在读取图片…', 'Reading images…')}</span>}

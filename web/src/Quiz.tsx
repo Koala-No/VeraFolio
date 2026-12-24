@@ -16,6 +16,7 @@ import {
   type Workbench,
 } from './api'
 import { localDraft, server, unsavedSheet } from './storage'
+import { QuestionText } from './AnswerMarkdown'
 import { WidgetText } from './Tutor'
 import { parseAnswer } from './ledger'
 import { saveMessage, type SaveStatus, SyncStatus } from './Privacy'
@@ -33,6 +34,13 @@ type QuizProps = {
   space: Workbench
   pending: boolean
   study: UseMutateFunction<Workbench, Error, Action>
+}
+
+export function PracticeNumber({ previous = 0 }: { previous?: number }) {
+  const { t } = useLanguage()
+  return <span className="vf-practice-number">{previous > 0
+    ? t(`已练 ${previous} 次 · 第 ${previous + 1} 次练习`, `Practiced ${previous} · Attempt ${previous + 1}`)
+    : t('第 1 次练习', 'Attempt 1')}</span>
 }
 
 export function QuestionChoices({ question, lesson, selected, pick }: {
@@ -56,7 +64,7 @@ export function QuestionChoices({ question, lesson, selected, pick }: {
           onChange={() => pick(key)}
         />
         <span className="choice-key">{key}{text && '.'}</span>
-        <span>{text}</span>
+        <span><QuestionText text={text}/></span>
         {selected === key && <Check aria-hidden />}
       </label>
     )
@@ -444,7 +452,9 @@ export function Quiz({
               {t('答题卡', 'Answer sheet')} {filled}/{questions.length}
             </a>
           )}
-          <button
+          {space.material_space ? <span className="om-muted-note">
+            {t('闭卷测验 · 交卷后查看原文', 'Closed book · Sources unlock after submission')}
+          </span> : <button
             aria-label={t('回到讲解', 'Return to lesson')}
             title={t('回到讲解', 'Return to lesson')}
             onClick={() => study({ study_mode: 'learn_then_test' })}
@@ -452,7 +462,7 @@ export function Quiz({
           >
             <BookOpen aria-hidden />
             <span>{t('回到讲解', 'Return to lesson')}</span>
-          </button>
+          </button>}
         </header>
         {questions.map((question, index) => (
           <fieldset
@@ -463,14 +473,16 @@ export function Quiz({
             tabIndex={-1}
           >
             <legend>
-              <span>{index + 1}.</span> {lesson(question.prompt)}
+              <span>{index + 1}.</span> <QuestionText text={lesson(question.prompt)}/>
             </legend>
             <div className="question-meta">
+              <PracticeNumber previous={question.previous_attempts}/>
               {question.verification_status === 'user_confirmed' && (
                 <dl className="quiz-source"><dt>{t('答案来源', 'Key')}</dt><dd>{t('自行确认', 'Confirmed by you')}</dd></dl>
               )}
               {question.verification_status === 'unverified' && <span>{t('未核验 · 仅供练习', 'Unverified · Practice only')}</span>}
-              {question.verification_status === 'rule_verified' && <span>{t('规则核验通过', 'Rule verified')}</span>}
+              {question.verification_status === 'rule_verified' && <span>{question.id.startsWith('exercise-')
+                ? t('学科包应用题 · 规则核验通过', 'Subject pack · Rule verified') : t('规则核验通过', 'Rule verified')}</span>}
               <span aria-live="polite">
                 {answers[index].choice && t('已选 ', 'Selected ')}
                 {answers[index].label}
@@ -489,7 +501,7 @@ export function Quiz({
                 <button
                   key={value}
                   className={value === '' ? 'answer-later' : undefined}
-                  aria-pressed={answers[index].confidence === preview(t, question, value).confidence}
+                  aria-pressed={value ? answers[index].confidence === preview(t, question, value).confidence : undefined}
                   onClick={() => pick(index, value)}
                 >
                   {label}

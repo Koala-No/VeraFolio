@@ -6,9 +6,12 @@ import { InkLayer } from './Ink'
 import { useLanguage, type Translate } from './language'
 import { useQuery, type UseQueryResult } from '@tanstack/react-query'
 import { BookMarked, Lightbulb } from 'lucide-react'
-import { Fragment, useContext, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
-import { codeFence, heading, markdown } from './markdown'
-import { recallPassage } from './study'
+import { useContext, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { AnswerMarkdown, QuestionText } from './AnswerMarkdown'
+import { heading, isQuestionFile, markdown, markdownBody, questionPage } from './markdown'
+import { digest, recallPassage } from './study'
+import { readDrill, useDrillRecord, type DrillRecord } from './drillRecord'
+import { SevenChoices, sevenChoices, sevenKey } from './packs/SevenChoices'
 import { readStep, request, type Citation } from './api'
 import { Privacy } from './Privacy'
 import { Selectable } from './Selection'
@@ -18,94 +21,9 @@ export function locator(t: Translate, { page, label }: Pick<Citation, 'page' | '
 }
 
 export function readingTitle(t: Translate, citation: Citation) {
-  const title = markdown.test(citation.document) && heading.exec(citation.page_text)
-  if (title) return inline(title[1], true)
+  const title = markdown.test(citation.document) && heading.exec(markdownBody(citation.page_text))
+  if (title) return <QuestionText text={title[1]}/>
   return <>{citation.document}<span className="reader-location"> · {locator(t, citation)}</span></>
-}
-
-function inline(line: string, title = false) {
-  return line.split(/(`[^`]+`|\*\*[^*]+\*\*|!?\[[^\[\]]+\]\([^()\s]+\)|(?<![$\\])\$(?!\s)[^$]+(?<!\s)\$(?!\$)|\\\(.+?\\\))/).map((part, index) => {
-    if (index % 2 === 0) return part
-    const Tag = part.startsWith('`') ? 'code' : part.startsWith('**') ? 'strong' : 'span'
-    const math = part.startsWith('$') || part.startsWith('\\(')
-    const link = Tag === 'span' && !math
-    const start = link ? part.indexOf('[') + 1 : Tag === 'code' || part.startsWith('$') ? 1 : 2
-    const end = link ? part.indexOf(']') : part.length - start
-    if (title) return part.slice(start, end)
-    return <Fragment key={index}>
-      <span hidden>{part.slice(0, start)}</span>
-      <Tag role={math ? 'math' : undefined}>{part.slice(start, end)}</Tag>
-      <span hidden>{part.slice(end)}</span>
-    </Fragment>
-  })
-}
-
-export function MarkdownText({ text, first }: { text: string; first: boolean }) {
-  const blocks: ReactNode[] = []
-  const lines = text.split(/(\r?\n)/)
-  const list = /^ {0,3}(?:([0-9]{1,9})[.)]|[-*+])[ \t]+(?=\S)/
-  // Hidden delimiters keep Range.toString() aligned with the exact source used by Selectable.
-  let prefix = ''
-  for (let i = 0; i < lines.length; i += 2) {
-    const line = lines[i]
-    if (i) prefix += lines[i - 1]
-    const title = heading.exec(line)
-    if (!line.trim() || (first && !i && title)) {
-      prefix += line
-      continue
-    }
-    const math = /^\s*(\$\$|\\\[)/.exec(line)
-    if (math) {
-      const close = math[1] === '$$' ? '$$' : '\\]'
-      let end = i
-      while (end < lines.length && !(end === i ? line.slice(math[0].length) : lines[end]).trimEnd().endsWith(close)) end += 2
-      if (end < lines.length) {
-        const raw = lines.slice(i, end + 1).join('')
-        const body = raw.trim().slice(2, -2).trim()
-        const start = raw.indexOf(body, math[0].length)
-        blocks.push(<div key={i} className="reader-equation" tabIndex={0}>
-          <span hidden>{prefix + raw.slice(0, start)}</span>
-          <span role="math">{body}</span>
-          <span hidden>{raw.slice(start + body.length)}</span>
-        </div>)
-        i = end
-        prefix = ''
-        continue
-      }
-    }
-    const fence = codeFence(line, '')
-    let marker = list.exec(line)
-    if (fence) {
-      const start = i
-      i += 2
-      while (i < lines.length && codeFence(lines[i], fence)) i += 2
-      const body = lines.slice(start + 2, i - 1).join('')
-      blocks.push(<pre key={start}><span hidden>{prefix + lines.slice(start, start + 2).join('')}</span>
-        <code>{body}</code>{i < lines.length && <span hidden>{lines[i - 1] + lines[i]}</span>}</pre>)
-    } else if (title) {
-      const hashes = line.slice(0, -title[1].length)
-      const Title = (['h2', 'h2', 'h3', 'h4', 'h5', 'h6'] as const)[hashes.trim().length - 1]
-      blocks.push(<Title key={i}><span hidden>{prefix + hashes}</span>{inline(title[1])}</Title>)
-    } else if (marker) {
-      const start = marker[1]
-      const items = []
-      while (marker) {
-        items.push(<li key={i}><span hidden>{prefix + marker[0]}</span>{inline(lines[i].slice(marker[0].length))}</li>)
-        if (i + 2 >= lines.length) break
-        marker = list.exec(lines[i + 2])
-        if (!marker || !!marker[1] !== !!start) break
-        prefix = lines[i + 1]
-        i += 2
-      }
-      blocks.push(start ? <ol key={i} start={Number(start)}>{items}</ol> : <ul key={i}>{items}</ul>)
-    } else if (line.startsWith('> ')) {
-      blocks.push(<blockquote key={i}><span hidden>{prefix + '> '}</span>{inline(line.slice(2))}</blockquote>)
-    } else {
-      blocks.push(<p key={i}><span hidden>{prefix}</span>{inline(line)}</p>)
-    }
-    prefix = ''
-  }
-  return <div className="om-markdown reader-prose">{blocks}</div>
 }
 
 export function Figures({ citation }: { citation: Pick<Citation, 'document_id' | 'document' | 'page' | 'label' | 'figure_hashes'> }) {
@@ -149,21 +67,86 @@ function PdfImageZoomOverlay({ path, alt, close }: { path: string; alt: string; 
 
 type SourceNote = { sourceNote?: RefObject<HTMLDetailsElement | null> }
 
+function SourceAttempt({ space, record, numbers, text, answer, reference }: {
+  space: string; record: DrillRecord; numbers?: string[]; text: string; answer?: string; reference: string
+}) {
+  const { t } = useLanguage()
+  const {entry, completed, review, locked, change, restart, saving, graded} = useDrillRecord(space, record)
+  const ready = numbers ? new Set(entry.answer.split(',').filter(Boolean)).size === 5 : !!entry.answer
+  return <section className="grid gap-3 min-w-0" aria-label={t('原题自测','Source practice')}>
+    <div className="flex flex-wrap items-center gap-2 om-muted-note">
+      <span className="om-badge">{completed ? t(`已练 ${completed} 次`, `Practiced ${completed} times`) : t('未练习','New')}</span>
+      <span>{t(`第 ${entry.attempt} 次练习`, `Practice ${entry.attempt}`)}</span>
+      <span>{t('对照原题答案，不计入掌握度','Compare with the source key. No mastery credit.')}</span>
+    </div>
+    {numbers
+      ? <SevenChoices numbers={numbers} value={entry.answer} onChange={answer => change({answer})}
+          disabled={locked} keys={review ? sevenKey(text,numbers) : undefined}/>
+      : <div role="group" aria-label={t('选择答案','Choose an answer')} className="flex gap-2 flex-wrap">
+          {[...'ABCD'].map(value => <button key={value} type="button" className="min-w-11" disabled={locked}
+            aria-pressed={value === entry.answer} onClick={() => change({answer:value})}>{value}</button>)}
+        </div>}
+    {saving.error && !review && <p role="alert">{t('未能保存草稿。','Could not save the draft.')}
+      <button onClick={() => saving.mutate(entry)}>{t('重试','Retry')}</button>
+    </p>}
+    {review ? <>
+      {!numbers && <p role="status">{entry.answer === answer ? t('与参考答案一致','Matches reference') :
+        t('与参考答案不同','Differs from reference')} · {t('参考答案 ','Reference ')}{answer}</p>}
+      {reference && reference !== answer && <AnswerMarkdown text={reference}/>}
+      <button type="button" className="justify-self-start" onClick={restart}>{t('再练一次','Practice again')}</button>
+    </> : <button type="button" className="primary justify-self-start" disabled={!ready || locked}
+      onClick={() => graded.mutate(entry)}>{t('核对答案','Check answer')}</button>}
+    {graded.error && <p role="alert">{t('作答未保存，请保留此页并重试。','Response not saved. Keep this page open and retry.')}</p>}
+  </section>
+}
+
+export function QuestionReference({citation}: {citation:Citation}) {
+  const {space} = useContext(Privacy)!
+  const {document_id, page_text} = citation
+  if (!markdown.test(citation.document) || !isQuestionFile(page_text)) return null
+  return <Reference key={document_id} space={space} documentId={document_id} text={page_text}/>
+}
+
+function Reference({space, documentId, text:page_text}: {space:string; documentId?: string; text:string}) {
+  const {t} = useLanguage()
+  const question = questionPage(page_text)
+  const numbers = !question.suspended ? sevenChoices(page_text) : undefined
+  const practice = question.valid || !!numbers
+  const previous = useQuery({
+    queryKey:['source-drill',space,documentId,page_text], enabled:practice, gcTime:0, networkMode:'always',
+    queryFn:async () => readDrill(space, await digest(['source',documentId,page_text])),
+  })
+  return <div className="source-reference">
+    {previous.error ? <p role="alert">{t('无法读取上次作答。','Could not load the last response.')}
+      <button onClick={() => previous.refetch()}>{t('重试','Retry')}</button>
+    </p> : previous.data && <SourceAttempt key={previous.data.id} record={previous.data} space={space}
+      numbers={numbers} text={page_text} answer={question.answer} reference={question.reference}/>}
+    {question.suspended && <p>{t('题卡有待核内容，请核对原卷。','Check this item against the original paper.')}</p>}
+    {question.reference ? <details key={page_text}>
+      <summary>{t('查看参考答案','View reference answer')}</summary>
+      <AnswerMarkdown text={question.reference}/>
+    </details> : !practice && <p>{t('原题未提供答案。','No answer in source.')}</p>}
+  </div>
+}
+
 export function SourceReview({ source, quiz, close, sourceNote, renderMarkdown }: SourceNote & {
   source: UseQueryResult<Citation>; quiz: boolean; close: () => void
-  renderMarkdown: (unit: Citation) => ReactNode
+  renderMarkdown: (unit: Citation, body:string) => ReactNode
 }) {
   const { t } = useLanguage()
   const [answer, setAnswer] = useState<string>()
   const unit = source.data
   if (source.isPending) return <p role="status">{t('正在读取原文…', 'Loading source…')}</p>
   if (!unit || source.error) return <button onClick={close}>{t('无法读取原文，返回本章', 'Source unavailable. Return to chapter')}</button>
-  const excerpt = quiz ? recallPassage(unit.page_text) : undefined
+  const question = markdown.test(unit.document) && isQuestionFile(unit.page_text)
+  const body = question ? unit.page_text.slice(0,
+    unit.page_text.length - markdownBody(unit.page_text).length + questionPage(unit.page_text).passage.length) : unit.page_text
+  const excerpt = quiz && !question ? recallPassage(markdown.test(unit.document) ? markdownBody(body) : body) : undefined
   const asking = excerpt && !answer
   const heading = <h1>{asking ? unit.document + ' · ' + locator(t, unit) : readingTitle(t, unit)}</h1>
   return <article className="om-card" aria-label={t('学习区', 'Study area')}>
     {asking && heading}
-    {quiz && <p>{excerpt ? t('原文回忆 · 仅供练习，不计入掌握记录。', 'Recall practice only. This does not affect mastery.')
+    {quiz && !question && <p>{excerpt ? t('原文回忆 · 仅供练习，不计入掌握记录。', 'Recall practice only. This does not affect mastery.')
       : t('本页没有可用于练习的正文。', 'This page has no passage to practice.')}</p>}
     {asking ? <form className="materials" onSubmit={event => {
       event.preventDefault()
@@ -176,10 +159,11 @@ export function SourceReview({ source, quiz, close, sourceNote, renderMarkdown }
       {answer && excerpt && <p role="status">{answer === excerpt.last
         ? t('与原文一致。', 'Exact match.') : t('请对照原文核对差异。', 'Compare your response with the passage.')}</p>}
       <InkLayer citation={unit} heading={<>{heading}<ReaderDisplayControls /></>}>
-        {markdown.test(unit.document) ? renderMarkdown(unit) :
+        {markdown.test(unit.document) ? renderMarkdown(unit,body) :
           <Selectable citation={unit}><p className="reader-prose whitespace-pre-wrap">{unit.page_text}</p></Selectable>}
       </InkLayer>
       <Figures citation={unit} />
+      <QuestionReference citation={unit}/>
       <Reading citation={unit} sourceNote={sourceNote} />
     </>}
     <button onClick={close}>{t('返回本章', 'Return to chapter')}</button>

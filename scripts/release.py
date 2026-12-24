@@ -52,6 +52,7 @@ def main() -> None:
         "windows-x64-msi": f"VeraFolio_{version}_x64_en-US.msi",
         "windows-x64-portable": "verafolio.exe",
         "linux-amd64": f"VeraFolio_{version}_amd64.deb",
+        "macos-universal": f"VeraFolio_{version}_universal.dmg",
         "android-arm64": f"VeraFolio_{version}_android-arm64.apk",
         "web": f"VeraFolio_{version}_web.zip",
     }

@@ -5,7 +5,7 @@ export type View = {
   title: Label; subject: string; mode: 'coverage' | 'steps' | 'sense' | 'claim' | 'timed' | 'markup'
   modules?: [string, string, number][]; rubric: Label[]
 }
-export type Drill = { id: string; answer: string; marked: number[]; seconds: number }
+export type Drill = { id: string; answer: string; marked: number[]; seconds: number; attempt: number }
 export type Domain = { pack: string; preset: string; skills: string[] }
 type Pack = {
   name: Label; skills: string[]; conventions: Record<string, Label>

@@ -17,6 +17,7 @@ const server = {
 }
 
 export default defineConfig({
+  envPrefix: ['VITE_', 'TAURI_ENV_PLATFORM'],
   optimizeDeps: { include: ['wa-sqlite/src/examples/MemoryVFS.js', 'wa-sqlite/dist/wa-sqlite-async.mjs'] },
   plugins: [react(), tailwindcss(), {
     name: 'jianguoyun-local-relay',

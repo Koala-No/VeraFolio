@@ -27,7 +27,7 @@ function layout(ids: string[], links: Link[]) {
 
   const rows: string[][] = []
   for (const id of ids) (rows[levels.get(id) ?? 0] ??= []).push(id)
-  const width = Math.max(260, ...rows.map(row => 132 * row.length))
+  const width = Math.max(260, ...rows.map(row => (row.length === 3 ? 108 : 132) * row.length))
   rows.forEach((row, level) => row.forEach((id, i) => {
     points.set(id, { x: width * (i + 0.5) / row.length, y: 58 + level * 112 })
   }))
@@ -69,7 +69,7 @@ export function TraceHeap({ frame, changes, target, onTarget }: {
   const expanded = nodes.filter(node => node.label.length > 10 || node.details.length > 10)
   return <>
     <div className="om-heap">
-      <svg role="img" aria-label={title} width={width} height={height} viewBox={`0 0 ${width} ${height}`}
+      <svg role="img" aria-label={title} width={width} height={height} data-fit={width <= 324} viewBox={`0 0 ${width} ${height}`}
         style={{ touchAction: onTarget ? 'none' : 'auto' }}
         onPointerDown={e => {
           if (!onTarget || stroke) return

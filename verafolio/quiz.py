@@ -1,5 +1,6 @@
 import re
 import unicodedata
+from collections import Counter
 from dataclasses import dataclass, field
 from itertools import chain
 from typing import Annotated, Literal
@@ -11,6 +12,7 @@ from pydantic import BaseModel, Field, StrictBool, StringConstraints, TypeAdapte
 from sqlalchemy import (
     Boolean,
     Column,
+    DateTime,
     ForeignKey,
     ForeignKeyConstraint,
     Integer,
@@ -21,12 +23,13 @@ from sqlalchemy import (
     Uuid,
     delete,
     select,
+    text,
     update,
 )
 from sqlalchemy.dialects.postgresql import JSONB, insert
 
 from .curated import Citation, Curriculum, QueueDiagram
-from .learning_ledger import Attempt, Replay, replay, submit
+from .learning_ledger import Attempt, Replay, question_identity, replay, submit
 from .vault import ConventionConflict
 from .workflow import checkpoint_quiz, checkpointer
 
@@ -49,6 +52,13 @@ batches = Table(
     Column("sheet", Text, nullable=False),
     Column("questions", JSONB, nullable=False),
     UniqueConstraint("space_id", "batch_token"),
+)
+review_schedules = Table(
+    "review_schedules",
+    metadata,
+    Column("batch_id", Integer, ForeignKey("submission_batches.id", ondelete="CASCADE"), primary_key=True),
+    Column("first_due", DateTime(timezone=True), nullable=False, server_default=text("CURRENT_DATE + 1")),
+    Column("entries", JSONB, nullable=False, server_default="{}"),
 )
 attempts = Table(
     "attempts",
@@ -528,6 +538,17 @@ def batch_result(history: list[Attempt], row, review: Review, session) -> BatchR
         for q in row.questions:
             questions[row.batch_token, q["id"]] = review.question(q)
         keys = {key: q["answer"] for key, q in questions.items()}
+        older = {question_identity(a.question_id) for a in history if a.round_token != row.batch_token}
+        variants = review.curriculum.variants if review.curated else ()
+        supply = Counter(
+            topic for topic, _ in {
+                (q["topic"], question_identity(q["id"]))
+                for q in chain(variants, review.bank, questions.values())
+                if (review.curated and q in variants or q.get("variant"))
+                and q["verification_status"] in ("curated", "rule_verified")
+                and question_identity(q["id"]) not in older and review.matches_parent(q)
+            }
+        )
         diagram = None
         if review.curated and not suspended and any(q.get("diagram_type") == "circular_queue" for q in row.questions):
             diagram = review.curriculum.tail_diagram if conflict and conflict.active == "tail" else review.curriculum.diagram
@@ -539,6 +560,7 @@ def batch_result(history: list[Attempt], row, review: Review, session) -> BatchR
                 row.batch_token,
                 suspended=suspended,
                 first_retests={k: UUID(v) for k, v in session.get("first_retests", {}).items()},
+                paired_topics=[topic for topic, count in supply.items() if count >= 2],
                 missing=set(missing),
                 answer_keys=keys,
                 disputed=review.disputed,
@@ -616,6 +638,7 @@ async def record_submission(db, space_id, sheet, questions, facts):
         .returning(batches.c.id)
     )
     batch_id = (await db.execute(query)).scalar_one()
+    await db.execute(insert(review_schedules).values(batch_id=batch_id))
     await db.execute(
         insert(attempts),
         [
@@ -695,6 +718,11 @@ async def pending_quiz(db, space_id: UUID):
     return (await db.execute(pending)).first()
 
 
+async def allow_index_changes(db, space_id: UUID):
+    if await pending_quiz(db, space_id):
+        raise HTTPException(409, "请先交卷，再调整检索或重建索引。")
+
+
 async def delete_history(db, space_id: UUID):
     session = await db.scalar(select(sessions.c.state).where(sessions.c.space_id == space_id))
     if session:
@@ -736,7 +764,9 @@ async def current_quiz(db, space_id: UUID, review: Review):
         await db.execute(start.on_conflict_do_nothing())
         row = (await db.execute(query)).mappings().one()
     session = await read_session(db, space_id, row.batch_token)
-    result = batch_result(await read_history(db, space_id), row, review, session)
+    history = await read_history(db, space_id)
+    result = batch_result(history, row, review, session)
+    prior = Counter(question_identity(a.question_id) for a in history if a.choice and a.batch_token != row.batch_token)
     if result is None:
         await checkpoint_quiz(db, space_id, row.batch_token)
     questions = [review.question(q) for q in row.questions]
@@ -755,8 +785,9 @@ async def current_quiz(db, space_id: UUID, review: Review):
         else None,
         "questions": [
             {"id": q["id"], "prompt": q["prompt"], "options": q["options"],
+             **({"previous_attempts": count} if (count := prior[question_identity(q["id"])]) else {}),
              **({"hints_used": q["hints_used"]} if "hints_used" in q else {}),
-             **({"verification_status": q["verification_status"]} if q.get("generated") else {})}
+             **({"verification_status": q["verification_status"]} if q.get("generated") or q["id"].endswith(":bank") else {})}
             for q in questions
         ],
     }

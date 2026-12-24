@@ -1,10 +1,9 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { BookOpen, ChevronDown, FilePlus, FolderOpen, ListChecks } from 'lucide-react'
-import { useState } from 'react'
 import { request, type Workbench } from '../api'
 import { useLanguage } from '../language'
 import { packs, playbook, skill, type Domain } from './domain'
-import { Bank } from './Drills'
+import { Bank } from './Bank'
 import './domain.css'
 
 export function PackPicker({ value, change }: { value?: string; change?: (id: string) => void }) {
@@ -73,18 +72,17 @@ export function DomainSettings({space}: {space: Workbench}) {
   </fieldset>
 }
 
-export function DomainPack({space, reading, onRead}: {
+export function DomainPack({space, reading, onRead, ref}: {
+  ref: React.Ref<HTMLInputElement>
   space: Workbench; reading: boolean; onRead: (reading: boolean) => void
 }) {
   const { t } = useLanguage()
   const save = useMount(space)
   const domain = space.domain
   const pack = packs.get(domain.pack)!
-  const [index, select] = useState(0)
-  const view = pack.views[index]
   const mastery = (space.result?.summary ?? space.personal_summary)?.mastery
   const topics = new Set(space.cards.flatMap(card => card.topics ?? [card.topic]).concat(Object.keys(mastery ?? {})))
-  const coverage = view.mode === 'coverage' && <>
+  const coverage = <>
     <div className="vf-coverage">
       {pack.courses.map(course => {
         const seen = course.topics.filter(term => [...topics].some(topic => topic.includes(term)))
@@ -117,14 +115,7 @@ export function DomainPack({space, reading, onRead}: {
       </button>
     </div>
     <section className="vf-domain" aria-label={t('学科练习', 'Domain practice')} hidden={reading}>
-      <header>
-        <h2>{t(...pack.name)}</h2>
-        <select aria-label={t('专项练习', 'Practice area')}
-          value={index} onChange={event => select(Number(event.target.value))}>
-          {pack.views.map((v,i) => <option key={v.subject} value={i}>{t(...v.title)}</option>)}
-        </select>
-      </header>
-      <Bank space={space} view={view} coverage={coverage} />
+      <Bank key={space.id + domain.pack} space={space} ref={ref} coverage={coverage} />
     </section>
   </>
 }

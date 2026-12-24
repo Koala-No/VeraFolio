@@ -4,16 +4,43 @@ import { createHash } from 'node:crypto'
 import type { SyncEnvelope } from '../src/syncEngine'
 import { openPane } from './nav'
 
+const vault = (tab:Page, path:string, method='GET', body?:object) =>
+  tab.evaluate(async ({path,method,body}) => {
+    const module = '/src/localVault.ts'
+    return (await import(module)).localRequest(path,method,body)
+  }, {path,method,body})
+
+test('Two offline drill submissions converge and keep the unsubmitted local draft next in sequence', async ({page,browser}) => {
+  const peer = await browser.newPage()
+  await page.goto('/')
+  await peer.goto(page.url())
+  const {id:space} = await vault(page,'','POST',{subject:'英语',chapter:'阅读'})
+  const id = 'd'.repeat(64)
+  const root = '/'+space+'/drills'
+  const draft = '/'+space+'/drill-drafts/'+id
+  const entry = {id, answer:'A', marked:[], seconds:5, attempt:1}
+  await vault(page,root,'PUT',entry)
+  await vault(peer,'/sync','PUT',await vault(page,'/sync'))
+  for (const tab of [page,peer]) await vault(tab,root,'PUT',{...entry,answer:'B',attempt:2})
+  await vault(page,draft,'PUT',{...entry,answer:'C',attempt:3})
+  await vault(page,'/sync','PUT',await vault(peer,'/sync'))
+  const merged = await vault(page,'/sync')
+  await vault(peer,'/sync','PUT',merged)
+  for (const tab of [page,peer]) expect(await vault(tab,root+'/'+id)).toMatchObject({answer:'B',attempt:3})
+  expect(await vault(peer,draft)).toBeNull()
+  const next = await vault(page,draft)
+  expect(next).toMatchObject({answer:'C',attempt:4})
+  await vault(page,root,'PUT',next)
+  await vault(peer,'/sync','PUT',await vault(page,'/sync'))
+  expect(await vault(peer,root+'/'+id)).toEqual(next)
+  await peer.close()
+})
+
 for (const edit of ['same answers','conflicting answers','late draft'])
 test('a shared draft counts once in review, mastery and memory with '+edit, async ({page,browser}) => {
   const peer = await browser.newPage()
   await page.goto('/')
   await peer.goto(page.url())
-  const vault = (tab:Page, path:string, method='GET', body?:object) =>
-    tab.evaluate(async ({path,method,body}) => {
-      const module = '/src/localVault.ts'
-      return (await import(module)).localRequest(path,method,body)
-    }, {path,method,body})
   const {id} = await vault(page,'','POST',{subject:'Geography',chapter:'Tides'})
   const root = '/' + id
   await vault(page,root+'/documents','POST',{name:'Ocean',text:'High tide\n\nLow tide'})

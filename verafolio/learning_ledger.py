@@ -28,6 +28,10 @@ class Attempt(Answer):
     round_token: UUID | None = None
 
 
+def question_identity(identifier: str) -> str:
+    return identifier.partition(":")[0] if identifier.startswith("exercise-") else identifier
+
+
 def parse_sheet(sheet: str, choices: Sequence[str]) -> list[Answer]:
     flags: dict[str, ConfidenceFlag] = {
         "": "unanswered",
@@ -99,6 +103,7 @@ def submit(
 @dataclass(frozen=True)
 class IndependentRetestPassRate:
     total: int
+    paired: int = 0
     passed: int = 0
     not_started: int = 0
     assisted: int = 0
@@ -124,6 +129,7 @@ def replay(
     *,
     missing: AbstractSet[str] = frozenset(),
     first_retests: Mapping[str, UUID] | None = None,
+    paired_topics: Sequence[str] = (),
     suspended: AbstractSet[str] = frozenset(),
     answer_keys: Mapping[tuple[UUID, str], str | None] | None = None,
     disputed: AbstractSet[tuple[UUID, str]] = frozenset(),
@@ -138,7 +144,7 @@ def replay(
     mistakes = {}
     for a in history:
         mastery.setdefault(a.topic, "unverified")
-        identity = (a.topic, a.question_id)
+        identity = (a.topic, question_identity(a.question_id))
         unseen = identity not in seen
         seen.add(identity)
         if a.topic in suspended:
@@ -164,7 +170,7 @@ def replay(
         if a.choice and a.correct is None:
             mastery[a.topic] = "conflict_suspended"
             continue
-        if a.choice and (not a.correct or a.hints_used or a.confidence == "uncertain"):
+        if a.choice and (not a.correct or a.hints_used or a.solution_viewed or a.confidence == "uncertain"):
             mistakes[a.question_id] = a.batch_token
         if a.batch_token == batch_token:
             outcome = a.confidence if a.correct is None else "right" if a.correct else "wrong"
@@ -173,9 +179,8 @@ def replay(
             round_topics[a.topic] = None
         viewed = a.variant and a.solution_viewed and a.confidence == "unanswered"
         deferred = a.confidence in ("unanswered", "self_skipped") and not viewed
-        independent = (
-            unseen and a.confidence == "confident" and not (a.hints_used or a.solution_viewed)
-        )
+        unaided = a.confidence == "confident" and not (a.hints_used or a.solution_viewed)
+        independent = unseen and unaided
         if (
             a.variant
             and unseen
@@ -196,6 +201,8 @@ def replay(
                 or (a.variant and a.round_token is None and a.topic in weak)
             ):
                 skipped.add(a.topic)
+            continue
+        if a.correct and not unseen and unaided and a.topic in evidence:
             continue
         previous = evidence.pop(a.topic, [])
         if not (a.correct or viewed):
@@ -218,7 +225,7 @@ def replay(
         for topic in round_topics
         if mastery[topic] == state and topic not in skipped
     ]
-    rate = IndependentRetestPassRate(len(weak), **Counter(weak.values()))
+    rate = IndependentRetestPassRate(len(weak), len(weak.keys() & set(paired_topics)), **Counter(weak.values()))
     return Replay(dict(counts), mastery, queue, rate, evidence, skipped, mistakes)
 
 

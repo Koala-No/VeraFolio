@@ -11,7 +11,7 @@ test('Light opens with one footer avatar and space deletion requires confirmatio
   await expect(page.getByRole('button', { name: '设置', exact: true, includeHidden: true })).toHaveCount(1)
   const settings = sources.getByRole('button', { name: '设置', exact: true })
   await expect(settings).toBeInViewport({ ratio: 1 })
-  const box = (await settings.boundingBox())!
+  const box = (await sources.getByRole('button', { name: '个人菜单' }).boundingBox())!
   expect(box.x).toBeLessThan(30)
   expect(box.y).toBeGreaterThan(page.viewportSize()!.height - 90)
   await expect(sources.getByRole('button', { name: /删除|清空/ })).toHaveCount(0)

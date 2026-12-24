@@ -83,3 +83,40 @@ test('Missing stems and absent local assets cannot disclose or activate a key', 
   assert.equal(missing.suspended,true)
   assert.equal(missing.missingImages,1)
 })
+
+test('A shared seven-choice passage is one practice item with ordered blanks and no inferred keys', async () => {
+  const files = new Map<string, File>()
+  function add(paper: string, number: number, key: string, passage = 'Walk', choices = 'ABCDEFG') {
+    const rows = [...choices].map(letter => '- **' + letter + '.** Choice ' + letter).join('\n')
+    const card = ['---', 'doc_type: 题目', '科目: 英语一', '模块: 选句', '题号: ' + number, '---',
+      '## 材料', passage + ' (41-45)', rows, '## 题目', 'Clue ' + number, '## 参考答案', key].join('\n')
+    files.set(paper + '/q0' + number + '.md', new File([card], 'q.md'))
+  }
+  for (let n = 41; n <= 45; n++) add('first', n, 'FAGBC'[n-41])
+  add('second', 42, 'E')
+  add('second', 43, '')
+  add('second', 45, 'G', 'Different')
+  add('third', 41, 'D', 'Order', 'ABCDEFGH')
+  const {items} = await importBank(files)
+  assert.equal(items.length, 4)
+  assert.deepEqual(items[0].seven?.numbers, ['41','42','43','44','45'])
+  assert.deepEqual(items[0].seven?.keys, [...'FAGBC'])
+  assert.match(items[0].stem, /Clue 45/)
+  assert.deepEqual(items[1].seven?.keys, ['','E','','',''])
+  assert.deepEqual(items[2].seven?.keys, ['','','','','G'])
+  assert.equal(items[3].seven, undefined)
+})
+
+test('A folder needs no manifest and preserves plain local questions under their relative paths', async () => {
+  const body = '## 题目\nWhich season follows winter?\n## 选项\nA. Spring\nB. Winter\nC. Autumn\nD. Summer\n## 参考答案\nA'
+  const files = new Map(['Root/A/year/q001.md','Root/B/year/q001.md','Root/.private/q001.md',
+    'C:/personal/q001.md','Root/../q001.md'].map(path => [path, new File([body],'q001.md')]))
+  files.set('Root/B/review.txt', new File(['题目：算式结果？\nA. 1\nB. 2\nC. 3\nD. 4\n答案：A'],'review.txt'))
+  files.set('Root/README.md', new File(['Guide to the bank'],'README.md'))
+  const {items} = await importBank(files, undefined, '408')
+  assert.deepEqual(items.map(q => q.path),['Root/A/year/q001.md','Root/B/review.txt','Root/B/year/q001.md'])
+  assert.deepEqual(items.map(q => q.subject),['408','408','408'])
+  assert.equal(items[1].choice?.prompt,'算式结果？')
+  assert.equal(items[1].answer,'A')
+  assert.deepEqual(items[2].choice?.options,['Spring','Winter','Autumn','Summer'])
+})

@@ -1,3 +1,4 @@
+import type { reviewReason } from './ledger'
 import type { Workspace } from './localVault'
 import type { LocalQuestion } from './convention'
 
@@ -83,9 +84,10 @@ export type PlanEdit =
 export type StudyPlan = ReturnType<typeof studyPlan>
 export class ArchivedTaskError extends Error {}
 
-export function studyPlan(space:Workspace, bank:Map<string,LocalQuestion>, wrong:Workspace['attempts'],
+type FollowUp = Workspace['attempts'][number] & {reason: NonNullable<ReturnType<typeof reviewReason>>}
+export function studyPlan(space:Workspace, bank:Map<string,LocalQuestion>, wrong:FollowUp[],
                           times:Map<string,number>, edit?:PlanEdit) {
-  const entries = new Map<string,Workspace['attempts'][number]>()
+  const entries = new Map<string,FollowUp>()
   for (const a of wrong) if (!entries.has(a.question_id)) entries.set(a.question_id,a)
   const records = new Map(space.planning.map(p => [p.id,p]))
   const ids = new Map(space.attempts.map(a => [a.id,a.question_id]))
@@ -152,8 +154,8 @@ export function studyPlan(space:Workspace, bank:Map<string,LocalQuestion>, wrong
     }
     space.planning = Array.from(records.values())
   }
-  const mistakes = Array.from(entries.values(), ({id,question_id,choice}) => ({
-    id, choice, question:bank.get(question_id)!, conquered:false, category:'', reviews:[] as Review[],
+  const mistakes = Array.from(entries.values(), ({id,question_id,choice,reason}) => ({
+    id, choice, reason, question:bank.get(question_id)!, conquered:false, category:'', reviews:[] as Review[],
   }))
   const byQuestion = new Map(mistakes.map(m => [m.question.id,m]))
   const tasks: {id:string; title:string; date:string; lane:Lane; archived:boolean}[] = []

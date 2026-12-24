@@ -202,6 +202,7 @@ async def test_t04_six_new_variants_separate_aided_and_independent_retests(clien
     summary = result["summary"]
     assert summary["retest"] == {
         "total": 3,
+        "paired": 3,
         "passed": 2,
         "assisted": 1,
         "missing": 0,

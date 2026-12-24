@@ -85,6 +85,7 @@ fn supported(path: &Path) -> bool {
                     | "docx"
                     | "pptx"
                     | "xlsx"
+                    | "txt"
                     | "md"
                     | "epub"
                     | "xmind"

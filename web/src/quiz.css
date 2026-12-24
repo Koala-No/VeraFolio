@@ -20,6 +20,7 @@
     padding-inline: 8px;
     color: var(--ink-primary);
     border-radius: var(--radius-ctrl);
+    box-shadow: var(--control-lift);
     white-space: nowrap;
   }
   .quiz-jump:hover { background: var(--bg-hover); }
@@ -33,6 +34,10 @@
     .quiz-header h1 { font-size: 20px; }
     .quiz-header button span { display: none; }
     .quiz-jump { padding-inline: 4px; }
+  }
+  @container (width < 480px) {
+    .quiz-body > .quiz-header { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px; }
+    .quiz-body > .quiz-header .om-muted-note { grid-column: 1 / -1; }
   }
   @container (width < 325px) {
     .quiz-header { gap: 4px; }
@@ -109,6 +114,7 @@
     border-radius: var(--radius-ctrl);
     padding-block: 4px;
     background: var(--selected);
+    box-shadow: var(--control-lift);
     color: var(--ink-primary);
     font-variant-numeric: tabular-nums;
     text-align: center;
@@ -166,7 +172,16 @@
     min-width: 0;
     scroll-margin-top: 16px;
   }
-  .question + .question { margin-top: 18px; }
+  .quiz-body > .question, .practice.om-card, .source-reference:not(:empty) {
+    padding: clamp(10px, 3cqi, 22px);
+    background: var(--bg-surface);
+    border: 1px solid var(--card-edge);
+    border-radius: var(--radius-card);
+    box-shadow: var(--card-shadow);
+  }
+  .quiz-body > .question > legend { float: inline-start; }
+  .source-reference > section + details { margin-top: 12px; border-top: 1px solid var(--border); }
+  .source-reference > details > summary { width: fit-content; color: var(--ink-muted); }
   :is(.question, .quiz-sheet):focus-visible { outline: none; }
   .question:focus-visible legend,
   .quiz-sheet:focus-visible h2 {
@@ -177,6 +192,7 @@
   .question legend, .practice-prompt {
     width: 100%;
     font: 18px/1.65 var(--font-reading);
+    text-wrap: balance;
     padding-bottom: 8px;
   }
   .question legend > span {
@@ -202,10 +218,11 @@
     gap: 8px;
     padding: 11px 14px;
     background: var(--bg-sidebar);
+    box-shadow: inset 0 0 0 1px var(--card-edge);
     border-radius: var(--radius-ctrl);
     cursor: pointer;
     font: 16px/1.625 var(--font-reading);
-    transition: background-color 140ms;
+    transition: background-color 140ms, box-shadow 140ms;
   }
   .question-choice input, .choice-key {
     grid-area: 1 / 1;
@@ -227,8 +244,9 @@
     outline-offset: 2px;
   }
   .question-choice input:focus-visible { outline: none; }
-  .question-choice:hover { background: var(--bg-hover); }
-  .question-choice:has(:checked) { background: var(--selected); }
+  .question-choice:hover { background: var(--bg-hover); box-shadow: var(--control-lift); }
+  .question-choice:has(:checked) { background: var(--accent-soft); box-shadow: var(--control-active); }
+  .question-choice:has(:checked) .choice-key { color: var(--accent); font-weight: 600; }
   .question-choice svg {
     width: 16px;
     height: 16px;

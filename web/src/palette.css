@@ -1,7 +1,8 @@
 :root, .om-thumbnail g {
   --font-body: "Anthropic Sans Web Text", "Noto Sans SC", "Noto Sans CJK SC", "PingFang SC", "Microsoft YaHei UI", system-ui, sans-serif;
   --font-mono: "Anthropic Mono Variable", Consolas, "Source Han Sans SC", "Noto Sans SC", "Noto Sans CJK SC", "Microsoft YaHei UI", ui-monospace, monospace;
-  --radius-ctrl: 8px;
+  --radius-ctrl: 14px;
+  --radius-card: var(--radius-ctrl);
   color-scheme: light;
   --bg-canvas: #FFFFFF;
   --bg-surface: #FFFFFF;

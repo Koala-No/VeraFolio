@@ -84,20 +84,20 @@ def test_a_student_confirmed_key_can_be_graded_without_becoming_independent_evid
     assert ledger.replay(history, token).mastery == {"栈的先进后出": "needs_verification"}
 
 
-def test_all_correct_repeats_still_require_five_independent_retests():
+def test_repeating_correctly_preserves_earlier_evidence_without_promoting_any_topic():
     original = ledger.submit(QUESTIONS, "A,B?,?,跳,D", uuid4())
     token = uuid4()
     repeated = ledger.submit(QUESTIONS, "A,B,D,C,B", token, history=original)
     summary = ledger.replay(original + repeated, token)
+    assert summary.evidence == {"栈的先进后出": original[:1]}
     assert summary.queue == [
-        "栈的先进后出",
         "循环队列判空",
         "循环队列判满",
         "共享栈",
         "循环队列长度",
     ]
-    assert set(summary.mastery.values()) == {"needs_verification"}
-    assert (summary.retest.passed, summary.retest.total, summary.retest.not_started) == (0, 5, 5)
+    assert set(summary.mastery.values()) == {"verified_once", "needs_verification"}
+    assert (summary.retest.passed, summary.retest.total, summary.retest.not_started) == (0, 4, 4)
 
 
 def test_first_attempt_and_retest_rate_distinguish_same_question_id_in_different_topics():
@@ -111,15 +111,17 @@ def test_first_attempt_and_retest_rate_distinguish_same_question_id_in_different
 
     history += ledger.submit([series], "B", repeat)
     repeated = ledger.replay(history, repeat)
-    assert repeated.mastery["等差数列"] == "needs_verification"
-    assert repeated.queue == ["等差数列"]
-    assert repeated.retest.total == repeated.retest.not_started == 1
+    assert repeated.mastery == initial.mastery
+    assert repeated.evidence == initial.evidence
+    assert repeated.queue == []
+    assert repeated.retest.total == 0
 
     history += ledger.submit([dict(stack, id="question2")], "A", uuid4())
     history += ledger.submit([dict(series, id="question2", variant=True)], "B", uuid4())
     retested = ledger.replay(history, repeat)
     assert retested.queue == []
-    assert retested.retest.total == retested.retest.passed == 1
+    assert retested.retest.total == 0
+    assert retested.mastery["等差数列"] == "provisionally_mastered"
 
 
 def test_replay_prioritizes_wrong_and_unknown_before_uncertain_and_keeps_all_three():
@@ -158,7 +160,7 @@ def test_replay_never_promotes_a_repeat_aid_or_unverified_key():
     later[2] = replace(later[2], solution_viewed=True)
     summary = ledger.replay(first + later, token)
     assert summary.mastery == {
-        "栈的先进后出": "needs_verification",
+        "栈的先进后出": "verified_once",
         "循环队列判空": "needs_verification",
         "循环队列判满": "needs_verification",
         "共享栈": "unverified",
@@ -175,6 +177,10 @@ def test_only_two_recent_independent_passes_including_a_variant_can_promote_a_to
     variant = ledger.submit([dict(stack, id="reverse", variant=True)], "A", uuid4())
     history = first + second + variant
     assert ledger.replay(history, variant[0].batch_token).mastery[topic] == "provisionally_mastered"
+    again = ledger.submit([stack], "A", uuid4())
+    preserved = ledger.replay(history + again, again[0].batch_token)
+    assert preserved.evidence[topic] == second + variant
+    assert preserved.mastery[topic] == "provisionally_mastered"
     miss = ledger.submit([dict(stack, id="miss", variant=True)], "B", uuid4())
     assert ledger.replay(history + miss, miss[0].batch_token).mastery[topic] == "needs_remediation"
 

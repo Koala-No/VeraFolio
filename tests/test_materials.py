@@ -1,5 +1,6 @@
 import base64
 import json
+from pathlib import Path
 from uuid import uuid4
 
 import pymupdf
@@ -155,6 +156,34 @@ async def test_t08_same_name_deletion_purges_only_the_selected_document_or_space
         assert (await http.get("/api/spaces")).json() == []
 
 
+async def test_question_markdown_preserves_options_and_locks_retrieval_until_submission(client):
+    text = (Path(__file__).parents[1] / "web/tests/banks/11408/q001.md").read_text(encoding="utf-8")
+    space = await client.post("/api/spaces", json={"subject": "考研", "chapter": "队列"})
+    root = "/api/spaces/" + space.json()["id"]
+    doc = await client.post(root + "/documents", json={"name": "q001.md", "text": text})
+    assert doc.json()["page_count"] == 1
+    response = await client.patch(root, json={"study_mode": "direct_test"})
+    assert response.status_code == 200, response.text
+    quiz = response.json()
+    assert quiz["questions"], response.text
+    (question,) = quiz["questions"]
+    assert question["options"] == ["3", "4", "5", "6"]
+    assert "容量减一" not in response.text and "doc_type" not in response.text
+    assert (await client.get(root + "/retrieval")).json()["quiz_pending"]
+    for blocked in (
+        await client.patch(root, json={"study_mode": "learn_then_test"}),
+        await client.patch(root, json={"position": 0}),
+        await client.put(root + "/retrieval", json={"backend": "pgvector", "provider": "local"}),
+        await client.post(root + "/retrieval", json={}),
+    ):
+        assert blocked.status_code == 409 and "容量减一" not in blocked.text, blocked.text
+    batch = {**quiz["draft"], "sheet": "B", "confirm_submission": True}
+    result = await client.post(root + "/submissions", json=batch)
+    assert result.status_code == 200, result.text
+    assert result.json()["attempts"][0]["correct"] is None
+    assert "quiz_pending" not in (await client.get(root + "/retrieval")).json()
+
+
 async def test_unsubmitted_quiz_does_not_offer_answer_bearing_search_or_document_drafts(client):
     sample = (await client.get("/api/spaces")).json()[0]["id"]
     url = f"/api/spaces/{sample}"
@@ -303,10 +332,14 @@ async def test_stream_import_events_follow_the_file_and_retry_preserves_its_neig
     event, doc = stream[-1]
     assert event == "ready"
     assert (doc["page_count"], doc["figure_count"], doc["indexed_chunks"]) == (2, 0, 2)
-    for name in ("second.pptx", "second.dat", "second.md"):
+    for name in ("second.pptx", "second.dat", "second.md", "broken.txt"):
         result = await upload(name, b"\xff")
         assert result[-1][0] == "failed" and result[-1][1]
     assert (await client.get(url)).json() == [doc]
+    for encoding in ("utf-8-sig", "utf-16", "gb18030"):
+        event, text = (await upload(encoding + ".TXT", "云层\n\n潮汐".encode(encoding)))[-1]
+        assert event == "ready" and text["page_count"] == 2
+    assert (await upload("binary.txt", b"\x00hello"))[-1][0] == "failed"
     assert (await upload("second.md", b"Tides"))[-1][0] == "ready"
     assert (await client.get(url)).json()[0] == doc
     assert (await client.post(f"/api/spaces/{sample}/search", json={"query": "Moon"})).json()[0][

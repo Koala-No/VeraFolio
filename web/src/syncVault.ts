@@ -10,7 +10,7 @@ import { changed } from './syncStatus'
 
 type Writes = Record<string, Record<string, string | null>>
 type LinkUpdate = Pick<LocalLink,'id'|'manifest'|'due'>
-type Edit = { link?: LinkUpdate; id: string; subject: string; chapter: string; session: string; writes: Writes; replace?: boolean }
+type Edit = { link?: LinkUpdate; folder?: {id:string; path:string}; id: string; subject: string; chapter: string; session: string; writes: Writes; replace?: boolean }
 type Blobs = Record<string, string>
 type Clock = SyncEnvelope['hlc']
 export type Archive = { events: SyncEnvelope[]; blobs: Blobs }
@@ -49,6 +49,14 @@ export async function installSync(db: LocalVaultPort, version:number, repair:Rep
     ${appendEvents}
     ${updateRows('strokes')}
   END`)
+  // Autosave changes only the session. Keep its clock and event atomic without scanning the material log.
+  await db.execute('CREATE VIEW IF NOT EXISTS batch_commit(data) AS SELECT NULL WHERE 0')
+  await db.execute('DROP TRIGGER IF EXISTS commit_batch')
+  await db.execute(`CREATE TRIGGER commit_batch INSTEAD OF INSERT ON batch_commit BEGIN
+    ${appendEvents}
+    UPDATE spaces SET session=NEW.data->>'$.edits[0].session' WHERE id=NEW.data->>'$.edits[0].id';
+    SELECT RAISE(ABORT,'Missing draft space') WHERE changes() != 1;
+  END`)
   // SQLx may route separate statements to different connections. The trigger commits the whole batch.
   await db.execute(`CREATE TRIGGER commit_sync AFTER INSERT ON sync_commit BEGIN
     DELETE FROM sync_envelopes WHERE event_id IN (SELECT value FROM json_each(NEW.data,'$.forgotten'));
@@ -61,6 +69,22 @@ export async function installSync(db: LocalVaultPort, version:number, repair:Rep
       FROM json_each(NEW.data,'$.edits') WHERE true
       ON CONFLICT(id) DO UPDATE SET session=excluded.session;
     ${[...tables,'figures'].map(updateRows).join('')}
+    DELETE FROM local_drill_drafts WHERE (space_id,id) IN (
+      SELECT value->>'space_id', value->>'entity_id' FROM json_each(NEW.data,'$.events')
+      WHERE value->>'entity_kind'='drills' AND value->>'op'='put'
+        AND value->>'device_id'=(SELECT id FROM sync_device)
+        AND value->>'$.payload.attempt'=local_drill_drafts.body->>'$.attempt');
+    UPDATE local_drill_drafts SET body=json_set(body,'$.attempt',1 + COALESCE((
+      SELECT d.body->>'$.attempt' FROM drills d
+      WHERE d.space_id=local_drill_drafts.space_id AND d.id=local_drill_drafts.id),0))
+      WHERE (space_id,id) IN (SELECT value->>'space_id', value->>'entity_id'
+        FROM json_each(NEW.data,'$.events') WHERE value->>'entity_kind'='drills');
+    INSERT OR REPLACE INTO local_document_folders(space_id,id,path)
+      SELECT value->>'id', value->>'$.folder.id', value->>'$.folder.path'
+      FROM json_each(NEW.data,'$.edits') WHERE value->>'$.folder.path' IS NOT NULL;
+    DELETE FROM local_document_folders WHERE (space_id,id) IN
+      (SELECT value->>'space_id', value->>'entity_id' FROM json_each(NEW.data,'$.events')
+       WHERE value->>'entity_kind'='documents' AND value->>'op'='delete');
     UPDATE linked_sources SET
       manifest = e.value->>'$.link.manifest', due = e.value->>'$.link.due', failed = 0, pending_index_rebuild = 0
       FROM json_each(NEW.data,'$.edits') AS e
@@ -100,9 +124,14 @@ function removedEvents(prior:SyncEnvelope[], retained:SyncEnvelope[]) {
 async function write(db: LocalVaultPort, batch: Archive, hlc: Clock, edits: Edit[], cursors: object[] = [], forgotten:string[] = []) {
   const purge = forgotten.length > 0 || batch.events.some(e => e.entity_kind === 'spaces' && e.op === 'delete')
   const data = { ...batch, hlc, edits, purge, cursors, forgotten }
-  if (isTauri() && (purge || Object.keys(batch.blobs).length)) await invoke('commit_vault', {batch:data})
-  else if (edits.length === 1 && !edits[0].replace && !edits[0].link && batch.events.length &&
-           batch.events.every(event => event.entity_kind === 'strokes'))
+  const files = purge || Object.keys(batch.blobs).length > 0
+  const local = !files && !cursors.length && edits.length === 1 && !edits[0].replace && !edits[0].link
+  const [event] = batch.events
+  if (isTauri() && files) await invoke('commit_vault', {batch:data})
+  else if (local && batch.events.length === 1 && event.entity_kind === 'session' && event.entity_id === 'batch' &&
+           Object.values(edits[0].writes).every(rows => !Object.keys(rows).length))
+    await db.execute('INSERT INTO batch_commit VALUES(?)', [JSON.stringify(data)])
+  else if (local && batch.events.length && batch.events.every(event => event.entity_kind === 'strokes'))
     await db.execute('INSERT INTO stroke_commit VALUES(?)', [JSON.stringify(data)])
   else await db.execute('INSERT INTO sync_commit VALUES(?)', [JSON.stringify(data)])
   if (batch.events.length) changed()
@@ -166,7 +195,7 @@ function facts(space: Workspace) {
   return result
 }
 
-type Source = { documentId: string; file: File }
+type Source = { documentId: string; file: File; folder?: string }
 
 export function editSpace(db: LocalVaultPort, space: Workspace, create = false, current?: {id:string;hlc:string}) {
   const { id, subject, chapter } = space
@@ -219,7 +248,8 @@ export function editSpace(db: LocalVaultPort, space: Workspace, create = false, 
         for (const key of before.keys()) changes[key] = null
         if (Object.keys(changes).length) writes[table] = changes
       }
-      edits.push({id,subject,chapter,session:JSON.stringify(space.session),writes,link})
+      const folder = source?.folder ? { id: source.documentId, path: source.folder } : undefined
+      edits.push({id,subject,chapter,session:JSON.stringify(space.session),writes,link,folder})
     }
     let forgotten:string[] = []
     if (events.some(e => e.entity_kind === 'documents' && e.op === 'delete')) {

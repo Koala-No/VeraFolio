@@ -47,7 +47,7 @@ test('Scratchpad shows the active tool and ignores touch until finger drawing is
   await expect(pad).toContainText('已保存 0 笔')
   const canvas = pad.locator('canvas')
   const finger = pad.getByRole('button', { name: '手指书写' })
-  await expect(pad.getByText('钢笔 · 手指书写已关闭')).toBeVisible()
+  await expect(pad.getByText('钢笔 · 仅鼠标和触控笔')).toBeVisible()
   const tap = () => canvas.evaluate(c => {
     const { x, y } = c.getBoundingClientRect()
     for (const type of ['pointerdown', 'pointerup']) {
@@ -63,6 +63,15 @@ test('Scratchpad shows the active tool and ignores touch until finger drawing is
   await finger.press('Space')
   await expect(pad.getByText('钢笔 · 手指书写已开启')).toBeVisible()
   await tap()
+  await expect(pad).toContainText('已保存 1 笔')
+  await finger.click()
+  await expect(pad).toContainText('书写已关闭')
+  await expect(canvas).toHaveCSS('pointer-events','none')
+  await canvas.evaluate(node => {
+    for (const pointerType of ['pen','mouse','touch'])
+      for (const type of ['pointerdown','pointerup'])
+        node.dispatchEvent(new PointerEvent(type, { pointerId: 4, pointerType, bubbles:true }))
+  })
   await expect(pad).toContainText('已保存 1 笔')
   const clear = pad.getByRole('button', { name: '清空', exact: true })
   const sheet = (await canvas.boundingBox())!

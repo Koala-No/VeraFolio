@@ -120,16 +120,13 @@ export function recallPassage(body: string) {
   const passage = body.slice(start, end)
   const text = passage.replace(/[。！？.!?]+$/u, '').trimEnd()
   const terms = Array.from(words.segment(text)).filter(term => term.isWordLike)
-  if (!terms.length) return
+  if (new Set(terms.map(t => t.segment.toLowerCase())).size < 2) return
   const clauses = text.split(/(?:[，。；！？!?;]|[.,]\s+|\r?\n)\s*/u)
-  const opening = clauses[0], closingWords = clauses.at(-1)!
+  const closingWords = clauses.at(-1)!
   const split = Math.ceil(terms.length / 2)
-  const prefix = terms[Math.min(3, split) - 1]
-  const first = clauses.length > 1 && opening.length >= 2 && opening.length <= 40
-    ? opening : text.slice(0, prefix.index + prefix.segment.length)
   const last = clauses.length > 1 && closingWords.length >= 2 && closingWords.length <= 40
-    ? closingWords : terms.length === 1 ? text : text.slice(terms[Math.max(split, terms.length - 3)].index)
-  return { passage, text, first, last, word: terms.length === 1 ? text : terms[0].segment }
+    ? closingWords : text.slice(terms[Math.max(split, terms.length - 3)].index)
+  return { passage, text, last }
 }
 
 function blocks(body: string, notes: Map<number, string>, revision?: number) {

@@ -1,0 +1,97 @@
+name: Apple clients
+
+on:
+  push:
+    branches: [codex/study-workbench-apple]
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Signed builds require main and Apple credentials
+        type: choice
+        default: verification
+        required: true
+        options:
+          - verification
+          - macos
+          - ios
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: ${{ matrix.target }}
+    runs-on: macos-26
+    timeout-minutes: 80
+    strategy:
+      fail-fast: false
+      matrix:
+        target: ${{ fromJSON(inputs.mode == 'macos' && '["macos"]' || inputs.mode == 'ios' && '["ios"]' || '["macos-check","ios-check"]') }}
+    env:
+      CARGO_BUILD_JOBS: '2'
+      HOMEBREW_NO_AUTO_UPDATE: '1'
+    steps:
+      - name: Restrict signing to a manual main build
+        if: ${{ !endsWith(matrix.target, '-check') && (github.event_name != 'workflow_dispatch' || github.ref != 'refs/heads/main') }}
+        run: exit 1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Install locked dependencies
+        run: |
+          xcodebuild -version
+          rustup toolchain install stable --profile minimal --no-self-update
+          rustup default stable
+          npm install --global "$(node -p 'require("./web/package.json").packageManager')"
+          pnpm --dir web install --frozen-lockfile
+          cargo fetch --locked --manifest-path web/src-tauri/Cargo.toml
+      - name: Prepare Xcode project tools
+        if: startsWith(matrix.target, 'ios')
+        run: |
+          command -v xcodegen || brew install xcodegen
+          command -v pod || brew install cocoapods
+          xcrun --sdk iphonesimulator --show-sdk-version
+      - name: Build unsigned verification artifact
+        if: endsWith(matrix.target, '-check')
+        run: bash scripts/apple.sh "${{ matrix.target }}"
+      - name: Sign and notarize Universal disk image
+        if: matrix.target == 'macos'
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_KEY_BASE64: ${{ secrets.APPLE_API_KEY_BASE64 }}
+        run: |
+          : "${APPLE_CERTIFICATE:?}" "${APPLE_CERTIFICATE_PASSWORD:?}" "${APPLE_API_KEY_BASE64:?}" "${APPLE_API_KEY:?}"
+          umask 077
+          export APPLE_API_KEY_PATH="$RUNNER_TEMP/AuthKey_$APPLE_API_KEY.p8"
+          trap 'rm -f -- "$APPLE_API_KEY_PATH"' EXIT
+          printf '%s' "$APPLE_API_KEY_BASE64" | base64 -D > "$APPLE_API_KEY_PATH"
+          unset APPLE_API_KEY_BASE64
+          bash scripts/apple.sh macos
+      - name: Export signed App Store Connect package
+        if: matrix.target == 'ios'
+        env:
+          APPLE_DEVELOPMENT_TEAM: ${{ secrets.APPLE_DEVELOPMENT_TEAM }}
+          IOS_CERTIFICATE: ${{ secrets.IOS_CERTIFICATE }}
+          IOS_CERTIFICATE_PASSWORD: ${{ secrets.IOS_CERTIFICATE_PASSWORD }}
+          IOS_MOBILE_PROVISION: ${{ secrets.IOS_MOBILE_PROVISION }}
+          APPLE_BUILD_NUMBER: ${{ github.run_number }}
+        run: |
+          : "${IOS_CERTIFICATE:?}" "${IOS_CERTIFICATE_PASSWORD:?}" "${IOS_MOBILE_PROVISION:?}"
+          bash scripts/apple.sh ios
+      - name: Reject dependency drift
+        run: git diff --exit-code -- web/pnpm-lock.yaml web/src-tauri/Cargo.lock
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: VeraFolio-${{ matrix.target }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: web/src-tauri/target/apple-artifacts/${{ matrix.target }}/
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0

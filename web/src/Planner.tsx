@@ -6,6 +6,8 @@ import { fileLabel } from './filePrivacy'
 import { QuestionChoices } from './Quiz'
 import { lessonText, practiceExplanation } from './lessonText'
 import { request } from './api'
+import { QuestionText } from './AnswerMarkdown'
+import { server } from './storage'
 import { useLanguage, type Translate } from './language'
 import { Figures, locator } from './Reading'
 import { ArchivedTaskError, lanes, type Lane, type PlanEdit, type Rating, type StudyPlan } from './planning'
@@ -13,6 +15,9 @@ import './planner.css'
 
 type Save = (edit:PlanEdit, done?:()=>void)=>void
 type Mistake = StudyPlan['mistakes'][number]
+const reasonLabel = (m: Mistake, t: Translate) => ({
+  assisted: t('看过提示或答案', 'Used help'), uncertain: t('蒙对待验', 'Guessed correctly'), wrong: t('答错', 'Incorrect'),
+})[m.reason]
 const ratings = (t:Translate) => ({
   again:t('再练','Again'), hard:t('有点难','Hard'), good:t('记得','Good'), easy:t('很容易','Easy'),
 })
@@ -24,8 +29,9 @@ function Retry({space,entry,save,next,last}:{space:string;entry:Mistake; save:Sa
   const {question:q} = entry
   const lesson = lessonText(space,ui)
   return <form className="vf-retry">
+    <p className="om-muted-note">{reasonLabel(entry,t)} · {t(`第 ${entry.history.length + (graded ? 0 : 1)} 次复习`,`Review ${entry.history.length + (graded ? 0 : 1)}`)}</p>
     <fieldset className="question" disabled={graded}>
-      <legend>{lesson(q.prompt)}</legend>
+      <legend><QuestionText text={lesson(q.prompt)}/></legend>
       {q.id.endsWith(':visual') && <Figures citation={q.citation}/>}
       <QuestionChoices question={q} lesson={lesson} selected={choice} pick={setChoice}/>
     </fieldset>
@@ -69,11 +75,11 @@ function Book({data,save,start}:{data:StudyPlan;save:Save;start:(entries:Mistake
       <div className="vf-row vf-filter">
         <button aria-pressed={!conquered} onClick={()=>setConquered(false)}>{t('复习中','Active')}</button>
         <button aria-pressed={conquered} onClick={()=>setConquered(true)}>{t('已攻克','Conquered')}</button>
-        <select aria-label={t('筛选分类','Filter by category')} value={filter} onChange={e=>setFilter(e.target.value)}>
+        {!server && <select aria-label={t('筛选分类','Filter by category')} value={filter} onChange={e=>setFilter(e.target.value)}>
           <option value="all">{t('全部分类','All categories')}</option>{options}
-        </select>
+        </select>}
       </div>
-      <details className="vf-categories">
+      {!server && <details className="vf-categories">
         <summary>{t('管理分类','Manage categories')}</summary>
         <form className="vf-row" onSubmit={e=>{
           e.preventDefault()
@@ -88,18 +94,18 @@ function Book({data,save,start}:{data:StudyPlan;save:Save;start:(entries:Mistake
             {t('移至未分类并删除分类','Unfile and delete category')}
           </button>
         </div>)}
-      </details>
+      </details>}
     </div>
     {!entries.length ? <p className="vf-empty">{t('这里暂无错题。','No mistakes in this view.')}</p> :
       <ul>{entries.map(m=><li key={m.id} className="vf-entry">
         <div className="vf-row justify-between">
-          <strong>{m.question.topic}</strong>
+          <strong>{m.question.topic}</strong><span>{reasonLabel(m,t)}</span>
           {!conquered && <time dateTime={new Date(m.due).toISOString()}><span className="sr-only">{t('下次复习','Next review')} </span>{new Date(m.due).toLocaleString(ui,{dateStyle:'medium',timeStyle:'short'})}</time>}
         </div>
-        <p>{m.question.prompt}</p>
+        <div><QuestionText text={m.question.prompt}/></div>
         <div className="vf-row">
-          <select aria-label={t('题目分类','Category')} value={m.category}
-            onChange={e=>save({kind:'file',id:m.id,value:e.target.value})}>{options}</select>
+          {!server && <select aria-label={t('题目分类','Category')} value={m.category}
+            onChange={e=>save({kind:'file',id:m.id,value:e.target.value})}>{options}</select>}
           {!conquered && <button className="vf-action" onClick={()=>start([m])}><RotateCcw aria-hidden/>{t('重做','Retry')}</button>}
           <button onClick={()=>save({kind:'conquered',id:m.id,value:!conquered})}>
             {conquered ? t('恢复复习','Resume reviews') : t('标为已攻克','Mark conquered')}
@@ -117,7 +123,7 @@ function Book({data,save,start}:{data:StudyPlan;save:Save;start:(entries:Mistake
   </>
 }
 
-export function Planner({space,queue,setQueue}:{space:string;queue:string[]|null;setQueue:(v:string[]|null)=>void}) {
+export function Planner({space,queue,setQueue}:{space:string;queue:string[]|null|undefined;setQueue:(v:string[]|null)=>void}) {
   const open = queue !== null
   const {t} = useLanguage()
   const client = useQueryClient()
@@ -138,13 +144,16 @@ export function Planner({space,queue,setQueue}:{space:string;queue:string[]|null
     window.addEventListener('focus',update)
     return ()=>{clearInterval(timer); window.removeEventListener('focus',update)}
   },[])
+  useEffect(() => {
+    if (queue === undefined && data) setQueue(data.mistakes.filter(m => !m.conquered && m.due <= now).map(m => m.id))
+  }, [queue, data, now, setQueue])
   const title = t('复习与计划','Review and planning')
   if (error) return <div className="vf-row" role="alert">
     {t('暂时无法读取计划。','Could not load your plan.')}
     <button onClick={()=>void refetch()}>{t('重试','Try again')}</button>
     {open && <button onClick={()=>setQueue(null)}>{t('关闭计划','Close plan')}</button>}
   </div>
-  if (!data) return open && <p role="status">{t('读取中','Loading')}</p>
+  if (!data || queue === undefined) return open && <p role="status">{t('读取中','Loading')}</p>
   const due = data.mistakes.filter(m=>!m.conquered && m.due <= now)
   const dueLabel = t(`今日到期 ${due.length} 题`,`Due today · ${due.length}`)
   if (!open && !due.length) return null
@@ -155,7 +164,7 @@ export function Planner({space,queue,setQueue}:{space:string;queue:string[]|null
   const current = open && data.mistakes.find(m=>m.id === queue[0] && !m.conquered)
   return <section id="study-plan" className="vf-plan" aria-label={title} tabIndex={-1}>
     {open && <div className="vf-row vf-plan-heading">
-      <h1>{current ? t('错题重练','Retry mistakes') : title}</h1>
+      <h1>{current ? current.reason === 'wrong' ? t('错题重练','Retry mistakes') : t('独立复习', 'Review independently') : title}</h1>
       {!current && !due.length && <span>{dueLabel}</span>}
       <button aria-label={t('关闭计划','Close plan')} onClick={()=>setQueue(null)}><X aria-hidden/></button>
     </div>}
@@ -172,7 +181,7 @@ export function Planner({space,queue,setQueue}:{space:string;queue:string[]|null
         : <>
           <nav className="vf-row" aria-label={title}>
             <button aria-pressed={view==='book'} onClick={()=>setView('book')}>{t('错题本','Mistakes')}</button>
-            <button aria-pressed={view==='board'} onClick={()=>setView('board')}>{t('看板','Board')}</button>
+            {!server && <button aria-pressed={view==='board'} onClick={()=>setView('board')}>{t('看板','Board')}</button>}
             <button aria-pressed={view==='calendar'} onClick={()=>setView('calendar')}>{t('日历','Calendar')}</button>
           </nav>
           {view === 'book' ? <Book data={data} save={save} start={start}/> :

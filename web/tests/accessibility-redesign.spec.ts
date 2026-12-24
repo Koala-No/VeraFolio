@@ -22,6 +22,7 @@ async function restoreWalkthrough(page: Page) {
   await openDataManagement(page)
   await page.getByRole('button', { name: '清空学习记录', exact: true }).click()
   await page.getByRole('button', { name: '永久删除学习记录' }).click()
+  await page.getByRole('button', { name: '立即执行' }).click()
   await expect(page.getByText('已删除本空间的学习记录。')).toBeVisible()
   await page.keyboard.press('Escape')
   await openPane(page, '学习主区')

@@ -14,6 +14,7 @@
     "test:standalone": "playwright test -c standalone.config.ts"
   },
   "dependencies": {
+    "@micropython/micropython-webassembly-pyscript": "1.29.0-6",
     "@tanstack/react-query": "^5",
     "@tanstack/react-router": "^1",
     "@tauri-apps/api": "^2.13.0",

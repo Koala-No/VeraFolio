@@ -10,16 +10,19 @@ test.beforeEach(async ({ page }) => {
   const button = (name: string) => page.getByRole('button', { name, exact: true })
   await page.goto('/')
   await button('新建空间').click()
-  await page.getByLabel('学科名称').fill('数学')
-  await page.getByLabel('当前章节').fill('函数与图形')
+  await page.getByLabel('学科名称').fill('计算机')
+  await page.getByLabel('当前章节').fill('虚拟内存')
+  await page.getByLabel('学科包').selectOption('11408')
   await button('创建并进入').click()
-  await expect(page.getByRole('heading', { name: '函数与图形' })).toBeVisible()
+  await button('阅读教材').click()
+  await expect(page.getByRole('heading', { name: '虚拟内存' })).toBeVisible()
   await openPane(page, '资料与目录')
   await button('导入资料').click()
-  await page.locator('input[data-import]').setInputFiles('../docs/interactive-widgets.md')
+  await page.locator('input[data-import]').setInputFiles({name:'Paging.md', mimeType:'text/markdown',
+    buffer:Buffer.from('LRU 置换最久没有使用的页面。\n\nFIFO 置换最先装入的页面。')})
   await expect(page.locator('[data-stage=ready]').first()).toBeVisible()
   await chooseStudyMode(page, '直接测')
-  await expect(page.getByRole('group', { name: /^1\./ })).toContainText('interactive-widgets.md')
+  await expect(page.getByRole('group', { name: /^1\./ })).toContainText('LRU')
 })
 
 test('quiz distinguishes a knowledge gap from skipping a known item or answering later', async ({ page }, info) => {
@@ -64,10 +67,10 @@ test('quiz distinguishes a knowledge gap from skipping a known item or answering
   await capture(page, info, 'review-en')
 })
 
-test('a source retest keeps the topic once and explains the next step after a first independent pass', async ({ page }, info) => {
+test('a source retest keeps one copy of the prompt and offers another independent pass', async ({ page }, info) => {
   await capture(page, info, 'quiz')
-  const topic = 'interactive-widgets.md · 第 1 页'
-  const stem = (await page.getByRole('group', { name: /^1\./ }).locator('legend').innerText()).split(topic + ' · ')[1]
+  const topic = 'LRU 页面置换'
+  const stem = (await page.getByRole('group', { name: /^1\./ }).locator('legend').innerText()).slice(3)
   await page.getByLabel('批量作答').fill('?')
   await page.getByLabel('确认留空').check()
   await page.getByRole('button', { name: '确认交卷' }).press('Enter')
@@ -75,7 +78,7 @@ test('a source retest keeps the topic once and explains the next step after a fi
   await expect(summary).toBeFocused()
   await capture(page, info, 'summary')
   await summary.getByRole('link').first().press('Enter')
-  const review = page.getByRole('region', { name: /第 1 题.*interactive-widgets/ })
+  const review = page.getByRole('region', { name: /第 1 题.*LRU/ })
   await expect(review).toBeFocused()
   await capture(page, info, 'review')
   await expect(review).toContainText(stem)
@@ -84,17 +87,16 @@ test('a source retest keeps the topic once and explains the next step after a fi
   await expect(practice).toBeFocused()
   await capture(page, info, 'retest')
   const prompt = await practice.locator('legend').innerText()
-  const phrase = /以「(.+)」开头吗？/.exec(prompt)![1]
-  const correct = '在讲义或辅导回答中用以下代码块嵌入图示。'.startsWith(phrase)
-  await practice.getByRole('radio', { name: correct ? '√' : '×' }).check()
+  expect(prompt).toContain('第一次换出的页号是多少')
+  await practice.getByRole('radio', { name: /1$/ }).check()
   await expect(practice.getByRole('status')).toContainText('已保存')
   await practice.getByRole('button', { name: '提交本题' }).press('Enter')
   await expect(practice).toContainText('复测通过')
   await capture(page, info, 'first-pass')
   await expect(practice).toContainText('新题独立通过 1 次')
-  await expect(practice).toContainText('还需独立答对另一道已核验的新题')
+  await expect(practice.getByRole('button', {name: '练习新题'})).toBeEnabled()
   await expect(practice).not.toContainText('待补题')
-  expect((await practice.innerText()).split(topic)).toHaveLength(2)
+  expect((await practice.innerText()).split(prompt)).toHaveLength(2)
   await practice.getByRole('button', { name: '提出异议' }).press('Enter')
   await expect(practice).toContainText('异议处理中')
   await expect(practice).not.toContainText(/复测通过|还需独立答对/)
@@ -103,5 +105,5 @@ test('a source retest keeps the topic once and explains the next step after a fi
   await practice.getByRole('button', { name: '返回逐题回顾' }).press('Enter')
   await expect(review).toBeVisible()
   await expect(review).not.toContainText('待补题')
-  expect((await review.innerText()).split(topic)).toHaveLength(2)
+  expect((await review.innerText()).split(stem)).toHaveLength(2)
 })

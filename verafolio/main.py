@@ -1,5 +1,5 @@
 import asyncio
-from collections import Counter
+from collections import Counter, defaultdict
 from contextlib import asynccontextmanager
 from datetime import datetime
 from functools import partial
@@ -35,6 +35,7 @@ from .generated import GenerateQuiz, generate_quiz
 from .learning_ledger import Replay, SprintItem, SprintOverlay
 from .materials import Heading, register_materials
 from .middleware import register_middleware
+from .planning import Conquer, Retry, due_count, study_plan
 from .practice import (
     OpenPractice,
     PracticeAction,
@@ -60,6 +61,7 @@ from .quiz import (
     Retest,
     Review,
     VariantQuestion,
+    batches,
     current_quiz,
     delete_history,
     drafts,
@@ -71,7 +73,9 @@ from .quiz import (
     read_session,
     record_dispute,
     restart_batch,
+    review_schedules,
     save_draft,
+    sessions,
     submit_batch,
 )
 from .sandbox import DockerSandboxAdapter, VerificationSandbox
@@ -86,6 +90,7 @@ from .vault import (
     LexicalHashEmbedder,
     OpenAICompatibleEmbedder,
     Rear,
+    file_label,
 )
 from .workflow import checkpointer
 
@@ -120,6 +125,7 @@ class ConfirmWalkthrough(BaseModel, extra="forbid"):
 
 class RestartBatch(BaseModel, extra="forbid"):
     restart_batch: UUID
+    latest: StrictBool = False
 
 
 class DeleteHistory(BaseModel, extra="forbid"):
@@ -172,6 +178,7 @@ class Card(TypedDict):
 
 class Question(TypedDict):
     id: str
+    previous_attempts: NotRequired[int]
     prompt: str
     options: list[str]
     verification_status: NotRequired[str]
@@ -221,6 +228,38 @@ class Workbench(SpaceSummary):
         return self.material_space and (self.reading_only or bool(self.cards))
 
 
+async def material_cards(db, space, vault):
+    cards = []
+    quiz_topics = {}
+    chapters = [chapter for unit in space["coverage"].values() for chapter in unit]
+    names = Counter()
+    for chapter, citation, topics in await vault.readings(space["id"], chapters, db):
+        quiz_topics.setdefault(chapter, {}).update(dict.fromkeys(topics or [chapter]))
+        markdown = citation.document.lower().endswith(".md")
+        formula = "" if markdown else next(
+            (line for line in citation.passage.splitlines() if "=" in line), ""
+        )
+        label = citation.label
+        if label == f"Page {citation.page}":
+            label = f"第 {citation.page} 页"
+        topic = f"{chapter} · {citation.document} {label}"
+        names[topic] += 1
+        if names[topic] > 1:
+            topic += f"（第 {names[topic]} 份）"
+        cards.append(
+            {
+                "title": chapter,
+                "topic": topic,
+                "topics": topics,
+                "body": citation.page_text[:citation.page_text.index(citation.passage) + len(citation.passage)]
+                if markdown else citation.passage,
+                "formula": formula,
+                "citation": citation.model_dump(),
+            }
+        )
+    return chapters, cards, quiz_topics
+
+
 async def load_workbench(db, space, vault: KnowledgeVault, candidates, llm, curriculum) -> Workbench:
     if space is None:
         raise HTTPException(404, "学习空间不存在")
@@ -239,31 +278,7 @@ async def load_workbench(db, space, vault: KnowledgeVault, candidates, llm, curr
         ]
     retired_draft = False
     if not curated:
-        chapters = [chapter for unit in space["coverage"].values() for chapter in unit]
-        names = Counter()
-        for chapter, citation, topics in await vault.readings(space["id"], chapters, db):
-            quiz_topics.setdefault(chapter, {}).update(dict.fromkeys(topics or [chapter]))
-            markdown = citation.document.lower().endswith(".md")
-            formula = "" if markdown else next(
-                (line for line in citation.passage.splitlines() if "=" in line), ""
-            )
-            label = citation.label
-            if label == f"Page {citation.page}":
-                label = f"第 {citation.page} 页"
-            topic = f"{chapter} · {citation.document} {label}"
-            names[topic] += 1
-            if names[topic] > 1:
-                topic += f"（第 {names[topic]} 份）"
-            cards.append(
-                {
-                    "title": chapter,
-                    "topic": topic,
-                    "topics": topics,
-                    "body": citation.page_text if markdown else citation.passage,
-                    "formula": formula,
-                    "citation": citation.model_dump(),
-                }
-            )
+        chapters, cards, quiz_topics = await material_cards(db, space, vault)
         available_chapters = list(quiz_topics)
         selected = await db.scalar(select(drafts.c.questions).where(drafts.c.space_id == space["id"]))
         if space["id"] == LEGACY_COURSE and selected and "document_id" not in selected[0]["citation"]:
@@ -394,7 +409,14 @@ def create_app(
             async with engine.begin() as db:
                 await db.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
                 initialized = await db.run_sync(lambda conn: inspect(conn).has_table("spaces"))
+                migrate_reviews = initialized and not await db.run_sync(
+                    lambda conn: inspect(conn).has_table("review_schedules")
+                )
                 await db.run_sync(spaces.metadata.create_all)
+                if migrate_reviews:
+                    # Earlier batches have no submission time. Schedule their first review for tomorrow.
+                    await db.execute(insert(review_schedules).from_select(["batch_id"], select(batches.c.id))
+                                     .on_conflict_do_nothing())
                 await compact_documents(db)
                 await vault.initialize(db)
                 if initialized:
@@ -450,24 +472,91 @@ def create_app(
             await db.execute(select(1))
         return {"status": "ok"}
 
+    catalog = select(spaces.c.id, spaces.c.subject, spaces.c.chapter)
+    if curriculum:
+        catalog = catalog.order_by((spaces.c.id == curriculum.space_id).desc())
+    else:
+        catalog = catalog.where((spaces.c.id != LEGACY_COURSE) | text("""(
+            spaces.position > 0 OR spaces.study_mode <> 'learn_then_test'
+            OR EXISTS (SELECT FROM source_documents WHERE space_id=spaces.id)
+            OR EXISTS (SELECT FROM study_records WHERE space_id=spaces.id)
+            OR EXISTS (SELECT FROM quiz_drafts WHERE space_id=spaces.id)
+            OR EXISTS (SELECT FROM submission_batches WHERE space_id=spaces.id)
+            OR EXISTS (SELECT FROM practice_sessions WHERE space_id=spaces.id)
+            OR EXISTS (SELECT FROM tutor_requests WHERE space_id=spaces.id)
+        )"""))
+    catalog = catalog.order_by(spaces.c.subject, spaces.c.chapter, spaces.c.id)
+
     @app.get("/api/spaces")
     async def list_spaces() -> list[SpaceSummary]:
         async with engine.connect() as db:
-            query = select(spaces.c.id, spaces.c.subject, spaces.c.chapter)
-            if curriculum:
-                query = query.order_by((spaces.c.id == curriculum.space_id).desc())
-            else:
-                query = query.where((spaces.c.id != LEGACY_COURSE) | text("""(
-                    spaces.position > 0 OR spaces.study_mode <> 'learn_then_test'
-                    OR EXISTS (SELECT FROM source_documents WHERE space_id=spaces.id)
-                    OR EXISTS (SELECT FROM study_records WHERE space_id=spaces.id)
-                    OR EXISTS (SELECT FROM quiz_drafts WHERE space_id=spaces.id)
-                    OR EXISTS (SELECT FROM submission_batches WHERE space_id=spaces.id)
-                    OR EXISTS (SELECT FROM practice_sessions WHERE space_id=spaces.id)
-                    OR EXISTS (SELECT FROM tutor_requests WHERE space_id=spaces.id)
-                )"""))
-            query = query.order_by(spaces.c.subject, spaces.c.chapter, spaces.c.id)
-            return (await db.execute(query)).mappings().all()
+            return (await db.execute(catalog)).mappings().all()
+
+    @app.get("/api/spaces/overview")
+    async def overview(response: Response):
+        response.headers["Cache-Control"] = "no-store"
+        # Reading the catalog must not create quiz drafts or load textbook bodies.
+        query = catalog.add_columns(
+            spaces.c.position, spaces.c.coverage, sessions.c.space_id.label("session"),
+            (drafts.c.batch_token.is_not(None) & batches.c.id.is_(None)).label("closed"),
+            batches.c.batch_token.label("current_round"),
+            select(batches.c.id).where(batches.c.space_id == spaces.c.id).correlate(spaces).exists().label("attempted"),
+        ).select_from(spaces).outerjoin(drafts).outerjoin(sessions).outerjoin(
+            batches, (batches.c.space_id == spaces.c.id) & (batches.c.batch_token == drafts.c.batch_token)
+        )
+        async with engine.connect() as db:
+            rows = (await db.execute(query)).all()
+            documents = defaultdict(list)
+            for source in await db.execute(text("""
+                SELECT d.space_id, d.id, d.name, d.chapter, d.pdf_data IS NOT NULL OR d.recording IS NOT NULL AS uploaded,
+                    ARRAY(SELECT page_no FROM source_pages p
+                        WHERE p.space_id=d.space_id AND p.document_id=d.id AND p.parse_status='ok'
+                            AND NOT (p.page_no=ANY(d.excluded_pages)) ORDER BY p.page_no) AS pages
+                FROM source_documents d WHERE d.space_id=ANY(:ids) ORDER BY d.name, d.id
+            """), {"ids": [r.id for r in rows if not r.closed]}):
+                documents[source.space_id].append(source)
+            items = []
+            for row in rows:
+                item = {"id": row.id, "pending": row.closed, "kind": "practice", "due": 0, "sources": []}
+                items.append(item)
+                if row.closed:
+                    continue
+                topic = None
+                if row.session:
+                    session = await read_session(db, row.id, row.current_round or row.id)
+                    topic = session["topic"]
+                    active = session["cards"].get(topic)
+                    item["pending"] = bool(session.get("sprint") or active and not active.get("paused"))
+                chapters = defaultdict(list)
+                for source in documents[row.id]:
+                    pages = source.pages
+                    name = file_label(source.name) if source.uploaded else source.name
+                    entry = {"id": source.id, "name": name, "count": len(pages)}
+                    if pages and not item["pending"]:
+                        entry["page"] = pages[0]
+                    item["sources"].append(entry)
+                    chapters[source.chapter].extend(f"{source.id}:{page}" for page in pages)
+                if item["pending"]:
+                    continue
+                course = curriculum if curriculum and curriculum.space_id == row.id else None
+                if course:
+                    total, position = len(course.cards), row.position
+                else:
+                    keys = [key for unit in row.coverage.values() for chapter in unit for key in chapters[chapter]]
+                    total, position = len(keys), keys.index(topic) if topic in keys else 0
+                item["kind"] = "reading" if total else "space"
+                if total:
+                    item.update(position=position + 1, total=total)
+                if row.attempted:
+                    conflict = await vault.convention_conflict(row.id, connection=db)
+                    review = await read_review(db, row.id, conflict, [], course)
+                    history = await read_history(db, row.id)
+                    item["due"] = due_count(await study_plan(db, row.id, review, history, row.coverage))
+                    summary = practice_summary(history, row.current_round or row.id, review)
+                    verified = [s for s in summary.mastery.values() if s not in {"unverified", "conflict_suspended"}]
+                    if verified:
+                        item.update(kind="mastery", progress=round(100 * verified.count("provisionally_mastered") / len(verified)))
+            return items
 
     @app.post("/api/spaces", status_code=201)
     async def create_space(scope: CreateSpace) -> Workbench:
@@ -504,6 +593,14 @@ def create_app(
         async with engine.begin() as db:
             if not await db.scalar(select(spaces.c.id).where(spaces.c.id == space_id).with_for_update()):
                 raise HTTPException(404, "学习空间不存在")
+            previous = await db.scalar(text("""
+                SELECT body FROM study_records WHERE space_id=:space AND kind='drill' AND id=:key
+            """), {"space": space_id, "key": drill.id})
+            last = Drill.model_validate(previous) if previous else None
+            if last == drill:
+                return
+            if drill.attempt != (last.attempt if last else 0) + 1:
+                raise HTTPException(409, "练习记录已更新，请重新打开本题。")
             await db.execute(text("""
                 INSERT INTO study_records (space_id,kind,id,body)
                 VALUES (:space,'drill',:id,CAST(:body AS jsonb))
@@ -516,6 +613,32 @@ def create_app(
             current = select(spaces).where(spaces.c.id == space_id).with_for_update(read=True)
             space = (await db.execute(current)).mappings().first()
             return await workbench(db, space)
+
+    async def planning(space_id, response, edit=None):
+        response.headers["Cache-Control"] = "no-store"
+        async with engine.begin() as db:
+            query = select(spaces.c.coverage).where(spaces.c.id == space_id).with_for_update(read=edit is None)
+            coverage = await db.scalar(query)
+            if coverage is None:
+                raise HTTPException(404, "学习空间不存在。")
+            if await pending_quiz(db, space_id):
+                raise HTTPException(409, "请先交卷，再查看复习记录。")
+            course = curriculum if curriculum and curriculum.space_id == space_id else None
+            conflict = await vault.convention_conflict(space_id, connection=db)
+            review = await read_review(db, space_id, conflict, [], course)
+            session = await read_session(db, space_id, review.current_round or space_id)
+            card = session["cards"].get(session["topic"])
+            if session.get("sprint") or card and not card.get("paused"):
+                raise HTTPException(409, "请先结束本次练习。")
+            return await study_plan(db, space_id, review, await read_history(db, space_id), coverage, edit)
+
+    @app.get("/api/spaces/{space_id}/planning")
+    async def read_plan(space_id: UUID, response: Response):
+        return await planning(space_id, response)
+
+    @app.put("/api/spaces/{space_id}/planning")
+    async def update_plan(space_id: UUID, response: Response, edit: Retry | Conquer):
+        return await planning(space_id, response, edit)
 
     @app.delete("/api/spaces/{space_id}/history", status_code=204)
     async def clear_history(space_id: UUID, action: DeleteHistory):
@@ -611,6 +734,11 @@ def create_app(
             current = select(spaces).where(spaces.c.id == space_id).with_for_update()
             space = (await db.execute(current)).mappings().first()
             state = await workbench(db, space)
+            if state.material_space and state.quiz_pending and (
+                isinstance(action, ChooseMode) and action.study_mode != "direct_test"
+                or isinstance(action, ConfirmWalkthrough | PracticeAction | ReadCard | GenerateQuiz)
+            ):
+                raise HTTPException(409, "测验进行中，请先交卷再查看原文。")
             if isinstance(
                 action,
                 GenerateQuiz
@@ -630,8 +758,6 @@ def create_app(
             if state.material_space and isinstance(action, ReadCard):
                 if action.position >= len(state.cards):
                     raise HTTPException(422, "当前范围没有这张资料卡")
-                if state.quiz_pending:
-                    raise HTTPException(409, "请先交卷，再切换资料页。")
                 data = await read_session(db, space_id, state.review.current_round or space_id)
                 data["topic"] = page_key(state.cards[action.position])
                 await save_session(db, space_id, data)
@@ -652,7 +778,13 @@ def create_app(
             if isinstance(action, RestartBatch):
                 if not state.result or state.result.attempts[0].batch_token != action.restart_batch:
                     raise HTTPException(409, "只能重做已交卷的本次测验")
-                await restart_batch(db, space_id, state.review.bank)
+                bank = state.review.bank
+                if action.latest and state.material_space:
+                    _, cards, _ = await material_cards(db, space, vault)
+                    bank = await vault.question_bank(db, space_id, cards)
+                    if not bank:
+                        raise HTTPException(409, "当前范围内没有可用题目，请先导入或核对题库")
+                await restart_batch(db, space_id, bank)
                 return await workbench(db, space)
             if isinstance(action, GenerateQuiz):
                 await generate_quiz(db, vault, state, action.generate_quiz, verify_variant)

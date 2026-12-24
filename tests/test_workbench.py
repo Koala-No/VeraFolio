@@ -186,6 +186,46 @@ async def open_quiz(client):
     return url, response.json()
 
 
+async def test_hub_overview_and_reviews_follow_the_same_schedule_across_sessions(client, database_url, monkeypatch):
+    root, quiz = await open_quiz(client)
+    path = root + "/planning"
+    assert (await client.get(path)).status_code == 409
+    token = quiz["draft"]["batch_token"]
+    aid = {"batch_token": token, "question_id": "queue-full", "confirm_aid": True}
+    assert (await client.patch(root, json=aid)).is_success
+    batch = {**quiz["draft"], "sheet": "B,B?,D,C,B", "confirm_submission": True}
+    submitted = (await client.post(root + "/submissions", json=batch)).json()
+    plan = await client.get(path)
+    assert plan.headers["cache-control"] == "no-store"
+    wrong, guessed, assisted = plan.json()["mistakes"]
+    assert [item["reason"] for item in (wrong, guessed, assisted)] == ["wrong", "uncertain", "assisted"]
+    assert (await client.get("/api/spaces/overview")).json()[0]["due"] == 0
+    tomorrow = guessed["due"]
+    monkeypatch.setattr("verafolio.planning.time", lambda: tomorrow / 1000)
+    assert (await client.get("/api/spaces/overview")).json()[0]["due"] == 3
+    dispute = {"batch_token": token, "question_id": "stack-order", "disputed": True}
+    assert (await client.patch(root, json=dispute)).is_success
+    assert (await client.get("/api/spaces/overview")).json()[0]["due"] == 2
+    assert (await client.put(path, json={"id": wrong["id"], "kind": "conquered", "value": True})).status_code == 409
+    command = {"id": guessed["id"], "kind": "review", "choice": "B", "rating": "good"}
+    assert (await client.put(path, json=command | {"choice": "√"})).status_code == 422
+    assert (await client.put(path, json=command)).is_success
+    again = (await client.put(path, json=command)).json()["mistakes"][-1]
+    assert again["due"] == tomorrow + 3 * 86_400_000
+    assert again["history"][-1]["guarded"]
+    mark = {"id": assisted["id"], "kind": "conquered", "value": True}
+    assert (await client.put(path, json=mark)).is_success
+    async with workbench_client(database_url) as fresh:
+        assert (await fresh.get("/api/spaces/overview")).json()[0]["due"] == 0
+        assert (await fresh.get(path)).json()["mistakes"][-1] == again
+        assert (await fresh.get(root)).json()["result"]["attempts"] == submitted["attempts"]
+        assert (await fresh.put(path, json=mark | {"value": False})).is_success
+        retry = (await fresh.put(path, json=command | {"id": assisted["id"]})).json()["mistakes"][0]
+        assert retry["due"] == tomorrow + 600_000 and retry["history"][0]["rating"] == "again"
+        assert (await fresh.request("DELETE", root + "/history", json={"confirm": True})).is_success
+        assert not (await fresh.get(path)).json()["mistakes"]
+
+
 async def import_conflict(client, url):
     for name, text in [("讲义", "rear 指向下一空位。"), ("教材", "P0\n\nrear 指向队尾元素。")]:
         response = await client.post(url + "/documents", json={"name": name, "text": text})
@@ -697,13 +737,15 @@ async def test_restart_requires_a_completed_batch_and_keeps_old_attempts_for_rep
     assert (await client.post(url + "/submissions", json=batch)).status_code == 200
     next_quiz = (await client.patch(url, json=restart)).json()
     assert next_quiz["draft"]["batch_token"] != restart["restart_batch"]
+    assert [q.get("previous_attempts", 0) for q in next_quiz["questions"]] == [1, 1, 0, 0, 1]
     assert next_quiz["draft"]["sheet"] == ""
     assert next_quiz["result"] is None
     assert (await client.patch(url, json=restart)).status_code == 409
     repeated = {**batch, **next_quiz["draft"], "sheet": "A,B,D,C,B"}
     result = (await client.post(url + "/submissions", json=repeated)).json()
     assert result["summary"]["mastery"]["循环队列长度"] == "needs_verification"
-    assert len(result["summary"]["queue"]) == result["summary"]["retest"]["total"] == 5
+    assert result["summary"]["mastery"]["栈的先进后出"] == "verified_once"
+    assert len(result["summary"]["queue"]) == result["summary"]["retest"]["total"] == 4
 
 
 async def test_worked_queue_path_only_available_in_the_lesson_or_confirmed_feedback(client):

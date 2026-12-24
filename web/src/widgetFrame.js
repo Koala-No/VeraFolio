@@ -144,11 +144,8 @@ function plot(config) {
 if (widget.kind === 'svg') diagram(widget.content)
 if (widget.kind === 'chart') plot(widget.content)
 if (widget.kind === 'mermaid') {
-  mermaid.initialize({ startOnLoad: false, securityLevel: 'strict' })
-  mermaid.render('graph', widget.content).then(({ svg }) => diagram(svg), () => {
-    form.role = 'alert'
-    localize(form, '无法绘制图示，请检查节点与连线。', 'Cannot draw diagram. Check the nodes and links.')
-  })
+  mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', suppressErrorRendering: true })
+  mermaid.render('graph', widget.content).then(({ svg }) => diagram(svg), () => send({ type: 'error' }))
 }
 
 function geometry({ x_min, x_max, y_min, y_max, construction }) {

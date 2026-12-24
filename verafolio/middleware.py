@@ -11,7 +11,7 @@ from sqlalchemy.dialects.postgresql import JSONB, insert
 
 from .model_catalog import CHAT, fetch_models
 from .podcast import available
-from .quiz import metadata
+from .quiz import allow_index_changes, metadata, pending_quiz
 from .sandbox import TraceFrame, VerificationSandbox
 from .vault import OpenAICompatibleEmbedder, OutboundConsent
 
@@ -246,12 +246,16 @@ def register_middleware(app, vault, spaces, llm, verify_variant, sandbox: Verifi
         response.headers["Cache-Control"] = "no-store"
         async with vault.engine.connect() as db:
             await require_space(db, space_id)
-            return await vault.manifest(space_id, connection=db)
+            result = await vault.manifest(space_id, connection=db)
+            if await pending_quiz(db, space_id):
+                result["quiz_pending"] = True
+            return result
 
     @app.put(retrieval)
     async def select_backend(space_id: UUID, selection: Retrieval):
         async with vault.engine.begin() as db:
             await require_space(db, space_id)
+            await allow_index_changes(db, space_id)
             await vault.configure_retrieval(db, space_id, **selection.model_dump())
             return await vault.manifest(space_id, connection=db)
 

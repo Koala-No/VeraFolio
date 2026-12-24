@@ -45,22 +45,24 @@ export function useLanguage() {
 
 export function LanguageControls() {
   const { ui, setUI, output, setOutput, t } = useLanguage()
-  const options = (
-    <>
-      <option value="zh-CN" lang="zh-CN">简体中文</option>
-      <option value="en-US" lang="en-US">English</option>
-    </>
-  )
   return (
-    <>
+    <div className="om-preferences om-languages" onMouseDown={event => {
+      if (event.detail > 1) event.preventDefault()
+    }}>
       <label>
         {t('界面语言', 'Interface language')}
-        <select value={ui} onChange={event => setUI(event.target.value)}>{options}</select>
+        <select value={ui} onChange={event => setUI(event.target.value)}>
+          <option value="zh-CN" lang="zh-CN">简体中文界面</option>
+          <option value="en-US" lang="en-US">English interface</option>
+        </select>
       </label>
       <label>
         {t('模型输出语言', 'Model output language')}
-        <select value={output} onChange={event => setOutput(event.target.value)}>{options}</select>
+        <select value={output} onChange={event => setOutput(event.target.value)}>
+          <option value="zh-CN" lang="zh-CN">用简体中文回答</option>
+          <option value="en-US" lang="en-US">Reply in English</option>
+        </select>
       </label>
-    </>
+    </div>
   )
 }

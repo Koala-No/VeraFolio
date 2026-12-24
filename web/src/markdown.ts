@@ -1,5 +1,43 @@
 export const heading = /^ {0,3}#{1,6}[ \t]+(\S[^\r\n]*)/
 export const markdown = /\.md$/i
+const header = /^\uFEFF?---[ \t]*\r?\n(?=[^\r\n]+:)[\s\S]+?\r?\n(?:---|\.\.\.)[ \t]*(?:\r?\n|$)\s*/
+
+export function markdownBody(text: string) {
+  return text.replace(header, '')
+}
+
+export function isQuestionFile(text: string) {
+  const metadata = header.exec(text)
+  return !!metadata && /^(?:doc_type:[ \t]*["']?(?:题目|question)["']?[ \t]*$|question_id:[ \t]*\S)/im.test(metadata[0])
+}
+
+// A single source may include a reference key, never part of the question sent to the tutor.
+export function questionPage(text: string) {
+  const body = markdownBody(text)
+  const solution = /^(?:#{1,6}[ \t]+(?:参考答案|官方答案|答案|解析|解答|answer(?: key)?|solution)[ \t]*[：:]?[ \t]*\r?$|<details\b|(?:\*\*)?(?:参考答案|答案|解析)(?:\*\*)?[：:])/im.exec(body)
+  const passage = body.slice(0, solution?.index).trimEnd()
+  const parts = passage.replace(/^# [^\r\n]*\r?\n/, '').replace(/^#{2,6}[ \t]+(?:题目|题干|question)[ \t]*\r?$/im, '')
+    .split(/^#{1,6}[ \t]+(?:选项|备选项|choices|options)[ \t]*\r?$/im)
+  const prompt = parts[0].trim()
+  const options: string[] = []
+  if (parts.length === 2) {
+    for (const line of parts[1].trim().replace(/^[ \t]*(?:[-*+][ \t]+)?/gm, '')
+      .split(/\r?\n|[ \t]+(?=(?:\*\*)?[B-D](?:\*\*)?[.、．:：)）])/)) {
+      const choice = /^(?:\*\*)?([A-D])(?:\*\*)?[.、．:：)）](?:\*\*)?[ \t]*(.+)$/.exec(line)
+      if (!line.trim()) continue
+      if (!choice || choice[1] !== 'ABCD'[options.length]) { options.length = 0; break }
+      options.push(choice[2].trim())
+    }
+  }
+  const answer = /^#{1,6}[ \t]+(?:(?:参考|官方)?答案|answer(?: key)?)[：:]?\s*(?:\*\*)?([A-D])(?:\*\*)?[ \t]*\r?$/im.exec(body)?.[1].toUpperCase()
+  const reference = solution ? body.slice(solution.index)
+    .replace(/^#{1,6}[ \t]+(?:(?:参考|官方)?答案|answer(?: key)?)[：:]?\s*/i, '')
+    .replace(/<\/?(?:details|summary)\b[^>]*>/gi, '').trim() : ''
+  const suspended = /^(?:原始校验:[ \t]*["']?待核|待核项:(?![ \t]*(?:\[\]|false|否)[ \t]*\r?$))/im.test(header.exec(text)?.[0] ?? '')
+  const valid = !!prompt && options.length === 4 && new Set(options).size === 4 && !!answer &&
+    !passage.includes('![') && !suspended
+  return { passage, prompt, options, answer, valid, reference, suspended }
+}
 
 export function codeFence(line: string, open: string) {
   const marker = /^ {0,3}(`{3,}|~{3,})(.*)/.exec(line)
@@ -17,12 +55,12 @@ export function widgetBlocks(text: string) {
   for (const line of text.matchAll(/^ {0,3}(?:`{3,}|~{3,}).*\r?$/gm)) {
     if (!open) opener = line
     open = codeFence(line[0], open)
-    if (open || !/^```[ \t]*\r?$/.test(line[0])) continue
+    if (open) continue
     const { 0: header, index: start } = opener!
-    const widget = /^```(?:verafolio|openmind)-(\w+)[ \t]*\r?$/.exec(header)
+    const widget = /^ {0,3}(?:`{3,}|~{3,})[ \t]*(?:(?:verafolio|openmind)-(\w+)|(mermaid|svg))[ \t]*\r?$/i.exec(header)
     if (!widget) continue
     blocks.push({ text: text.slice(cursor, start), start: cursor, kind: '' },
-      { text: text.slice(start + header.length + 1, line.index), start, kind: widget[1] })
+      { text: text.slice(start + header.length + 1, line.index), start, kind: (widget[1] || widget[2]).toLowerCase() })
     cursor = line.index + line[0].length
   }
   blocks.push({ text: text.slice(cursor), start: cursor, kind: '' })
@@ -31,19 +69,30 @@ export function widgetBlocks(text: string) {
 
 export function textUnits(source: string, name: string) {
   const isMarkdown = markdown.test(name)
+  if (isMarkdown && isQuestionFile(source)) return [{ text: source.trim(), label: 'Page 1', figures: [] }]
+  const bodyStart = isMarkdown ? source.length - markdownBody(source).length : 0
   const units = []
   let start = 0
   let paragraph = 0
   let fence = ''
+  let equation = ''
   for (const boundary of source.matchAll(/\f|\r?\n[ \t]*\r?\n|$/g)) {
     const previous = paragraph
     paragraph = boundary.index + boundary[0].length
     if (isMarkdown && boundary[0].endsWith('\n')) {
       const lines = source.slice(previous, boundary.index).split('\n')
-      for (const line of lines) fence = codeFence(line, fence)
-      if (fence || lines.every(line => !line.trim() || heading.test(line))) continue
+      if (boundary.index < bodyStart) continue
+      for (const line of lines) {
+        if (equation) {
+          if (line.trimEnd().endsWith(equation)) equation = ''
+        } else if (!fence && /^(?:\$\$|\\\[)$/.test(line.trim())) {
+          equation = line.trim() === '$$' ? '$$' : '\\]'
+        } else fence = codeFence(line, fence)
+      }
+      if (fence || equation || lines.every(line => !line.trim() || heading.test(line))) continue
     }
     fence = ''
+    equation = ''
     const text = source.slice(start, boundary.index).trim()
     if (text) units.push({ text, label: 'Page ' + (units.length + 1), figures: [] })
     start = paragraph

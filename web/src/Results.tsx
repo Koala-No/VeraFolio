@@ -1,6 +1,8 @@
 import { ArrowLeft, ArrowRight, ChartNoAxesColumn, ChevronDown, ListChecks, RotateCcw } from 'lucide-react'
 import './Results.css'
 import { answerExplanation, lessonText } from './lessonText'
+import { QuestionText } from './AnswerMarkdown'
+import { PracticeNumber } from './Quiz'
 import { Scratchpad } from './Ink'
 import { useLanguage, type Translate } from './language'
 import type React from 'react'
@@ -13,6 +15,7 @@ import { localDraft } from './storage'
 import { curriculum } from './curriculum.ts'
 import { Reading } from './Reading'
 import { MissingVariant, Practice, promptUnderTopic, variantLabel } from './Practice'
+import { samples } from './packs/exercises'
 import { Tutor, WidgetText } from './Tutor'
 
 export function masteryLabel(t: Translate, state: string) {
@@ -200,6 +203,7 @@ export function ResultsLedger({
             <>
               <strong>{t('独立通过', 'Passed independently')} {retest.passed}/{retest.total}</strong>
               <p>{t('已提供首道新题', 'First new question available')} {retest.total - retest.missing}/{retest.total}</p>
+              <p>{t('可提供两道独立新题的考点', 'Topics with two independent variants')} {retest.paired}/{retest.total}</p>
               <p>{tally([
                 [t('未开始', 'Not started'), retest.not_started], [t('辅助完成', 'Assisted'), retest.assisted],
                 [t('缺题', 'Unavailable'), retest.missing], [t('放弃', 'Abandoned'), retest.abandoned],
@@ -225,6 +229,10 @@ export function ResultsLedger({
         >
           <RotateCcw aria-hidden /> {t('重新作答', 'Retake quiz')}
         </button>
+        {space.material_space && <button disabled={pending} onClick={() => {
+          study({restart_batch: attempts[0].batch_token, latest:true})
+          onJumpToCenter?.()
+        }}>{t('按最新题库出卷', 'Use latest question bank')}</button>}
         <p className="vf-result-note">{t('重复作答原题不增加掌握记录。', 'Repeating a question does not count toward mastery.')}</p>
       </footer>
     </section>
@@ -304,6 +312,7 @@ export function ResultsReview({
   const { queue, mastery } = summary
   const paused = pauseReason(t, result)
   const recordProps = { paused, pending, study }
+  const sample = samples.get(space.domain.pack)
   useEffect(() => {
     void localDraft(space.id, null).catch(() => {})
   }, [space.id, round])
@@ -350,9 +359,10 @@ export function ResultsReview({
           <section className="review" key={attempt.question_id} id={attempt.question_id} tabIndex={-1} aria-labelledby={'attempt-' + i}>
             <h2 id={'attempt-' + i}>
               {t(`第 ${i + 1} 题`, `Question ${i + 1}`)} · {lesson(attempt.topic)}
+              {attempt.choice && <PracticeNumber previous={question.previous_attempts}/>}
               <span>{masteryLabel(t, mastery[attempt.topic])}</span>
             </h2>
-            <p className="vf-question-prompt">{lesson(promptUnderTopic(question.prompt, attempt))}</p>
+            <p className="vf-question-prompt"><QuestionText text={lesson(promptUnderTopic(question.prompt, attempt))}/></p>
             <AttemptGrade
               attempt={attempt}
               grade={grade}
@@ -428,7 +438,7 @@ export function ResultsReview({
                 <section aria-label={mastered ? t('掌握记录', 'Mastery history') : t('复测记录', 'Retest history')}>
                   {mastered && evidence.some(e => e.batch_token === round && e.question_id === question.id) && (
                     <div className="vf-attempt">
-                      <p className="vf-question-prompt">{lesson(promptUnderTopic(question.prompt, attempt))}</p>
+                      <p className="vf-question-prompt"><QuestionText text={lesson(promptUnderTopic(question.prompt, attempt))}/></p>
                       <strong>{t('首次独立答对', 'First independent pass')}</strong>
                       <AttemptGrade attempt={attempt} grade={grade} options={question.options.map(lesson)} {...recordProps} />
                     </div>
@@ -454,6 +464,10 @@ export function ResultsReview({
           </section>
         )
       })}
+      {sample && attempts.length === 1 && feedback[0]?.citation.document_id === sample.documentId &&
+        <button className="primary self-start" disabled={pending} onClick={() => study({ quiz_document: sample.documentId })}>
+          {t('练习整章', 'Practice the chapter')}
+        </button>}
       {prior.length > 0 && (
         <details>
           <summary>{t('查看往期变式（', 'Previous variants (')}{prior.length} {t('次）', ')')}</summary>

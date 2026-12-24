@@ -3,9 +3,9 @@
   position: relative;
   cursor: text;
   padding: 15px 13px 9px;
-  border-radius: 20px;
+  border-radius: var(--radius-card);
   background: var(--bg-surface);
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink-primary) 17%, transparent), 0 1px 2px #0001, 0 3px 8px -4px #0001;
+  box-shadow: 0 0 0 1px var(--control-edge), var(--card-shadow);
 }
 .vf-compose-box:has(textarea:focus), .vf-compose-box[data-drag=true] { outline: 2px solid var(--accent); outline-offset: -1px; }
 .vf-compose textarea {
@@ -36,12 +36,12 @@
 .vf-compose .vf-submit:disabled { opacity: 1; border: 1px solid var(--border); background: transparent; color: var(--ink-muted); }
 .vf-compose .vf-submit:hover:not(:disabled) { background: var(--ink-muted); }
 .vf-tray {
-  gap: 2px;
-  margin-top: -14px;
-  padding: 16px 10px 4px;
-  border-radius: 20px;
+  gap: 6px;
+  margin-top: calc(-1 * var(--radius-card));
+  padding: calc(var(--radius-card) + 6px) 10px 6px;
+  border-radius: var(--radius-card);
   background: color-mix(in srgb, var(--bg-sidebar) 75%, var(--bg-surface));
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink-primary) 7%, transparent);
+  box-shadow: inset 0 0 0 1px var(--card-edge);
   font-size: 12.5px;
 }
 .vf-tray label { padding: 0 5px; border-radius: var(--radius-ctrl); }
@@ -54,15 +54,16 @@
   field-sizing: content;
   background: transparent;
   border: 0;
-  border-radius: 4px;
+  border-radius: var(--radius-ctrl);
   padding: 0 16px 0 0;
   cursor: pointer;
 }
 .vf-tray select + svg { pointer-events: none; margin-left: -19px; width: 12px; opacity: .65; }
-.vf-modes { justify-content: center; gap: 24px; padding-top: 14px; }
+.vf-modes { justify-content: center; gap: 12px; padding-top: 16px; }
+.vf-modes button { padding-inline: 14px; }
 .vf-messages { padding: 24px 0; overflow-wrap: anywhere; }
 .vf-question, .vf-review li { white-space: pre-wrap; }
-.vf-question { width: fit-content; max-width: 85%; margin: 0 0 24px auto; padding: 10px 16px; background: var(--bg-hover); border-radius: 18px; font-size: 15px; }
+.vf-question { width: fit-content; max-width: 85%; margin: 0 0 24px auto; padding: 10px 16px; background: var(--bg-hover); border-radius: var(--radius-card); font-size: 15px; }
 .vf-complete { display: flex; align-items: center; gap: 10px; font-weight: 600; }
 .vf-complete svg { color: var(--accent); }
 .vf-messages article { margin-bottom: 26px; }
@@ -73,19 +74,15 @@
 .vf-review li { margin-block: 10px; }
 .vf-review button { margin-right: 8px; }
 .vf-question .vf-chat-images { margin-bottom: 8px; }
-@media (min-width: 1100px) and (pointer: fine) and (not (any-pointer: coarse)) {
-  .vf-compose button { min-height: 32px; min-width: 32px; }
-  .vf-tray :is(button,select) { min-height: 26px; min-width: 26px; }
-}
 @media (max-width: 600px) {
   .vf-compose textarea { min-height: 70px; font-size: 16px; }
   .vf-compose-box { padding: 14px 10px 7px; }
-  .vf-tray { padding-inline: 4px; justify-content: space-between; }
+  .vf-tray { gap: 4px; padding-inline: 5px; justify-content: space-between; }
   .vf-tray label { padding: 0 2px; }
   .vf-tray label :is(svg:first-child,span) { display: none; }
   .vf-tray .vf-model-picker { margin: 0; flex: 1; }
-  .vf-tray button { min-width: 36px; }
+  .vf-tray button { min-width: 44px; }
   .vf-tray .vf-mode-picker { flex-shrink: 0; }
-  .vf-modes { justify-content: space-between; gap: 0; }
-  .vf-modes button { flex-direction: column; padding: 2px; font-size: 12px; }
+  .vf-modes { gap: 6px; }
+  .vf-modes button { flex: 1; flex-direction: column; padding: 6px 2px; font-size: 12px; }
 }

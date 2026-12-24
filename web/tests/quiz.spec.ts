@@ -336,6 +336,7 @@ test('a deleted quiz cannot reappear from a local draft on an offline refresh', 
     await route.abort('internetdisconnected')
   })
   await page.getByRole('button', { name: '永久删除空间' }).click()
+  await page.getByRole('button', { name: '立即执行' }).click()
   await expect(page.getByRole('alert')).toContainText('无法打开学习空间')
   await expect(page.getByRole('textbox', { name: '批量作答' })).toHaveCount(0)
   await page.unroute('**/api/**')

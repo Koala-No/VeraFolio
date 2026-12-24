@@ -53,15 +53,29 @@ export function submit({
 }
 
 type ReplayOptions = {
+  exposures?: Pick<Attempt, 'batch_token' | 'question_id'>[]
   disputed?: [string, string][]
   suspended?: string[]
   answer_keys?: [string, string, string | null][]
   missing?: string[]
   first_retests?: Record<string, string>
+  paired_topics?: string[]
+}
+
+// The same exercise can be cited by several documents. Only the first exposure is independent.
+export function questionIdentity(id: string) {
+  return id.startsWith('exercise-') ? id.split(':', 1)[0] : id
+}
+
+export function reviewReason(a: Attempt, correct: boolean | null) {
+  if (a.verification_status === 'unverified' || correct === null) return null
+  if (!correct) return 'wrong'
+  if (a.solution_viewed || a.hints_used) return 'assisted'
+  return a.confidence === 'uncertain' ? 'uncertain' : null
 }
 
 export function replay(history: Attempt[], batch: string, {
-  suspended = [], disputed = [], answer_keys = [], missing = [], first_retests = {},
+  exposures = history, suspended = [], disputed = [], answer_keys = [], missing = [], first_retests = {}, paired_topics = [],
 }: ReplayOptions = {}): Summary {
   const counts: Summary['counts'] = {}
   const mastery = new Map<string, string>()
@@ -69,16 +83,19 @@ export function replay(history: Attempt[], batch: string, {
   const topics = new Set<string>()
   const skipped = new Set<string>()
   const mistakes = new Map<string, string>()
-  const seen = new Set<string>()
-  const weak = new Map<string, Exclude<keyof Summary['retest'], 'total'>>()
+  // Hiding a source removes its grade, but cannot make an identical question new again.
+  const first = new Map<string, string>()
+  for (const {question_id, batch_token} of exposures) {
+    const identity = questionIdentity(question_id)
+    if (!first.has(identity)) first.set(identity, JSON.stringify([batch_token, question_id]))
+  }
+  const weak = new Map<string, Exclude<keyof Summary['retest'], 'total' | 'paired'>>()
   const contested = new Set(disputed.map(key => JSON.stringify(key)))
   const keys = new Map(answer_keys.map(([b, q, key]) => [JSON.stringify([b, q]), key]))
   for (const a of history) {
     const { topic, confidence } = a
-    const identity = JSON.stringify([topic, a.question_id])
-    const unseen = !seen.has(identity)
-    seen.add(identity)
     const key = JSON.stringify([a.batch_token, a.question_id])
+    const unseen = first.get(questionIdentity(a.question_id)) === key
     const answer = keys.get(key)
     const current = a.batch_token === batch
     if (!mastery.has(topic)) mastery.set(topic, 'unverified')
@@ -99,7 +116,7 @@ export function replay(history: Attempt[], batch: string, {
       mastery.set(topic, 'conflict_suspended')
       continue
     }
-    if (a.choice && (!correct || a.hints_used || confidence === 'uncertain'))
+    if (a.choice && reviewReason(a, correct))
       mistakes.set(a.question_id, a.batch_token)
     if (current) {
       const outcome = correct === null ? confidence : correct ? 'right' : 'wrong'
@@ -109,7 +126,8 @@ export function replay(history: Attempt[], batch: string, {
     if (inRound) topics.add(topic)
     const viewed = a.variant && a.solution_viewed && confidence === 'unanswered'
     const deferred = !viewed && (confidence === 'unanswered' || confidence === 'self_skipped')
-    const independent = unseen && confidence === 'confident' && !a.hints_used && !a.solution_viewed
+    const unaided = confidence === 'confident' && !a.hints_used && !a.solution_viewed
+    const independent = unseen && unaided
     const pending = weak.get(topic)
     if (a.variant && unseen && (a.round_token === null || a.round_token === batch) &&
       (!Object.hasOwn(first_retests, topic) || first_retests[topic] === batch) &&
@@ -120,6 +138,7 @@ export function replay(history: Attempt[], batch: string, {
       if (inRound || (a.variant && a.round_token === null && pending)) skipped.add(topic)
       continue
     }
+    if (correct && !unseen && unaided && evidence.has(topic)) continue
     if (!correct || !independent) {
       evidence.delete(topic)
       mastery.set(topic, correct || viewed ? 'needs_verification' : 'needs_remediation')
@@ -131,7 +150,8 @@ export function replay(history: Attempt[], batch: string, {
       mastery.set(topic, previous && (previous.variant || a.variant) ? 'provisionally_mastered' : 'verified_once')
     }
   }
-  const retest = { total: weak.size, passed: 0, not_started: 0, assisted: 0, missing: 0, failed: 0, abandoned: 0 }
+  const paired = new Set(paired_topics.filter(topic => weak.has(topic))).size
+  const retest = { total: weak.size, paired, passed: 0, not_started: 0, assisted: 0, missing: 0, failed: 0, abandoned: 0 }
   for (const outcome of weak.values()) retest[outcome]++
   return {
     counts, mastery: Object.fromEntries(mastery), skipped: [...skipped], evidence: Object.fromEntries(evidence),

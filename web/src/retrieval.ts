@@ -1,7 +1,8 @@
 import type { LocalVaultPort } from './sqlite'
 import { LocalSqliteVecAdapter, QdrantHttpAdapter, probeQdrant, type VectorStorePort } from './vectorStores'
 import { EmbeddingApproval, type Citation } from './api'
-import { embed, externalEmbedding } from './providers'
+import { embed, embeddingAccount, externalEmbedding } from './providers'
+import { rankCitations } from './localSearch'
 
 export type Fingerprint = {
   provider: 'local' | 'openai'
@@ -17,6 +18,7 @@ export type WorkspaceManifest = {
   documents: { name: string; units: number; parse_status: string; scan_pages: number[] }[]
 }
 export type Retrieval = WorkspaceManifest & {
+  quiz_pending?: boolean
   active: Fingerprint
   target: Fingerprint
   version: string
@@ -30,7 +32,7 @@ export type Unit = {
 }
 type Space = {
   id: string
-  session: { index?: IndexState }
+  session: { index?: IndexState; domain: {pack: string} }
   units: Unit[]
   documents: { id: string; name: string; page_count: number; scan_pages: number[]; excluded_pages: number[] }[]
 }
@@ -99,10 +101,12 @@ export async function configure(space: Space, choice: Selection) {
 async function vectors(space: Space, index: Fingerprint, input: string[], approval: Approval) {
   if (index.provider === 'local' && index.backend === 'sqlite') return input.map(lexicalHash)
   const provider = index.backend === 'qdrant' ? index.endpoint + ' · Qdrant ' + index.store_endpoint : index.endpoint
-  const preview = { space_id: space.id, provider, model: index.model, passages: input }
+  const account = index.provider === 'openai' ? embeddingAccount() : null
+  const preview = { space_id: space.id, provider:account?.name ? account.name + ' · ' + provider : provider,
+    model: index.model, passages: input, revision:account?.revision }
   if (JSON.stringify(approval.embedding_consent) !== JSON.stringify(preview)) throw new EmbeddingApproval(preview)
-  if (index.provider === 'local') return input.map(lexicalHash)
-  return (await embed(index.endpoint, index.model, index.dimension, input)).map(normalize)
+  if (!account) return input.map(lexicalHash)
+  return (await embed(index.endpoint, index.model, index.dimension, input, account.revision)).map(normalize)
 }
 
 function store(space: Space, index: Fingerprint, version:string): VectorStorePort {
@@ -147,31 +151,24 @@ export async function indexDocument(db: LocalVaultPort, space: Space, approval: 
 }
 
 export async function search(space: Space, query: string, approval: Approval): Promise<Citation[]> {
+  if (!query) return []
   const { version, active } = state(space)
   const units = eligible(space)
   if (!units.length) return []
-  const words = new Intl.Segmenter('zh-CN', { granularity: 'word' })
-  const terms = new Set([...words.segment(query)].filter(w => w.isWordLike && w.segment.length > 1).map(w => w.segment))
-  const titles = new Map<string, boolean>()
-  const outline = new Set(units.filter(unit => {
-    const title = unit.label.split(' · ').slice(1).join(' · ').toLowerCase()
-    if (!title) return false
-    if (!titles.has(title)) titles.set(title, title.includes(query) || [...words.segment(title)].some(w => terms.has(w.segment)))
-    return titles.get(title)
-  }))
   const points = units.flatMap(u => u.point?.version === version ? [u.point] : [])
-  const scores = new Map<string,number>()
+  let scores = new Map<string,number>()
   if (points.length && (active.provider === 'local' || active.endpoint === externalEmbedding()?.endpoint)) {
     const [vector] = await vectors(space, active, [query], approval)
-    for (const [id, score] of await store(space, active, version).search(points, vector)) scores.set(id, score)
+    scores = await store(space, active, version).search(points, vector)
   }
   const documents = new Map(space.documents.map(doc => [doc.id, doc.name]))
-  return units.map(unit => {
-    const score = unit.point && scores.get(unit.point.id)
-    const match = unit.text.toLowerCase().includes(query.toLowerCase())
-    return { unit, score: Number(outline.has(unit)) + (match ? 1 : 0) + (score ?? 0) }
-  }).filter(hit => hit.score > 0).sort((a,b) => b.score - a.score).slice(0,5)
-    .map(({ unit: { document_id, page, text, label, figure_hashes } }) => ({
-      document_id, document: documents.get(document_id)!, page, label, figure_hashes, page_text: text, passage: text,
-    }))
+  const similarities = new Map<Citation,number>()
+  const citations = units.map(({ document_id, page, text, label, figure_hashes, point }) => {
+    const citation = { document_id, document:documents.get(document_id)!, page, label, figure_hashes,
+      page_text:text, passage:text }
+    const score = point && scores.get(point.id)
+    if (score !== undefined) similarities.set(citation, score)
+    return citation
+  })
+  return rankCitations(query, citations, space.session.domain.pack, similarities)
 }

@@ -59,7 +59,7 @@ async def test_generated_quiz_uses_an_exact_sentence_and_preserves_language_and_
     quiz = (await client.patch(url, json={"generate_quiz": request})).json()
     first, repeated, prose = quiz["questions"]
     assert first["prompt"] in [f"按原文，「每段最多显示 ____ 个图示」的空格应填「{n}」吗？" for n in ("8", "16,384")]
-    assert repeated["prompt"] == "按原文，「每次测量的距离是 ____ km」的空格应填「1,250.75」吗？"
+    assert repeated["prompt"] == "按原文，「每次测量的距离是 ____ km」的空格应填「1,250.76」吗？"
     assert "讲义" in prose["prompt"] and "图示" in prose["prompt"]
     assert all(item["options"] == ["√", "×"] and item["verification_status"] == "unverified"
                for item in quiz["questions"])
@@ -67,13 +67,36 @@ async def test_generated_quiz_uses_an_exact_sentence_and_preserves_language_and_
     result = (await client.post(url + "/submissions", json=batch)).json()
     a, b, c = result["feedback"]
     assert a["answer"] == ("√" if "「8」" in first["prompt"] else "×")
-    assert b["answer"] == "√"
+    assert [a["answer"], b["answer"], c["answer"]] == ["√", "×", "×"]
+    assert "与原文不符吗" in prose["prompt"]
     assert [f["citation"]["passage"] for f in [a, b, c]] == [sentence, note, "在讲义或辅导回答中用以下代码块嵌入图示"]
     assert result["summary"]["counts"] == {"unverified": 3}
     english = request | {"output_language": "en-US", "count": 1}
     [item] = (await client.patch(url, json={"generate_quiz": english})).json()["questions"]
     assert item["id"] != first["id"] and "每段最多显示 ____ 个图示" in item["prompt"]
     assert item["prompt"].startswith("According to the source,")
+
+
+async def test_generated_quiz_reuses_an_unverified_bank_item_without_quizzing_the_metadata_or_key(client):
+    space = (await client.post("/api/spaces", json={"subject": "算术", "chapter": "加法"})).json()
+    root = "/api/spaces/" + space["id"]
+    body = ("---\ndoc_type: 题目\nquestion_id: demo-1\n---\n# 加法\n\n## 题目\n两颗糖加一颗等于几颗？"
+            "\n\n## 选项\n- **A.** 一\n- **B.** 二\n- **C.** 三\n- **D.** 四\n\n## 参考答案\nC")
+    doc = (await client.post(root + "/documents", json={"name": "q001.md", "text": body})).json()
+    assert doc["page_count"] == 1
+    scope = {"chapter": "加法", "topics": ["合计"], "excluded_pages": []}
+    assert (await client.patch(root + "/documents/" + doc["id"], json=scope)).is_success
+    request = {"chapters": ["加法"], "topics": ["合计"], "count": 2}
+    assert (await client.patch(root, json={"generate_quiz": request})).status_code == 409
+    quiz = (await client.patch(root, json={"generate_quiz": request | {"count": 1}})).json()
+    item, = quiz["questions"]
+    assert item["id"] == doc["id"] + ":bank"
+    assert item["verification_status"] == "unverified" and "answer" not in item
+    assert item["prompt"] == "两颗糖加一颗等于几颗？" and item["options"] == ["一", "二", "三", "四"]
+    batch = dict(quiz["draft"], sheet="C", confirm_submission=True)
+    review = (await client.post(root + "/submissions", json=batch)).json()
+    assert review["summary"]["counts"] == {"unverified": 1}
+    assert review["feedback"][0]["answer"] == "C"
 
 
 async def test_generated_quiz_checks_scope_and_sandbox_before_any_grading(client):

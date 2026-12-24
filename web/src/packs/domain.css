@@ -1,12 +1,12 @@
 .vf-pack-switch {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
+  gap: 8px;
 }
 .vf-pack-switch button { color: var(--ink-muted); }
 .vf-pack-switch button[aria-pressed=true] {
-  background: var(--selected);
-  color: var(--ink-primary);
+  background: var(--accent-soft);
+  color: var(--accent);
   font-weight: 500;
 }
 .vf-domain:not([hidden]) {
@@ -15,6 +15,13 @@
   grid-template-columns: minmax(0, 1fr);
   gap: 12px;
   overflow-wrap: anywhere;
+}
+.vf-domain > section {
+  background: var(--bg-surface);
+  border: 1px solid var(--card-edge);
+  border-radius: var(--radius-card);
+  box-shadow: var(--card-shadow);
+  padding: clamp(12px, 3cqi, 22px);
 }
 .vf-domain > header, .vf-pack-label, .vf-drill-nav, .vf-drill-nav > div, .vf-bank-actions {
   display: flex;
@@ -27,7 +34,7 @@
 .vf-pack-select, .vf-domain select, .vf-drill-nav input, .vf-drill-reply textarea {
   max-width: 100%;
   padding: 7px 10px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-strong);
   border-radius: var(--radius-ctrl);
   background: var(--bg-surface);
   color: var(--ink-primary);
@@ -75,17 +82,48 @@
   border-radius: var(--radius-ctrl);
   cursor: pointer;
 }
-.vf-bank > summary { display: flex; width: fit-content; color: var(--ink-muted); margin-left: -10px; }
-.vf-bank-actions { align-items: flex-start; }
-.vf-bank-actions .vf-bank > summary { color: var(--ink-primary); background: var(--bg-sidebar); margin-left: 0; }
-.vf-bank-actions > button { color: var(--ink-muted); }
-.vf-bank-actions .vf-bank[open] { flex: 1 1 240px; }
+.vf-bank > summary { display: flex; width: fit-content; color: var(--ink-muted); }
+.vf-bank[open] > summary { background: var(--accent-soft); color: var(--accent); box-shadow: var(--control-active); }
+.vf-bank-actions { justify-content: flex-start; }
+.vf-bank-actions > button { color: var(--ink-muted); margin-inline-start: auto; }
 .vf-bank .vf-coverage { margin-bottom: 12px; }
-.vf-pack-file { background: var(--bg-sidebar); }
+.vf-pack-file, .vf-bank > summary { background: var(--bg-surface); box-shadow: var(--control-lift); }
 .vf-pack-file:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
 .vf-pack-file:has(:disabled) { opacity: .55; cursor: default; }
 .vf-pack-file:hover, .vf-domain .vf-bank > summary:hover { background: var(--bg-hover); }
 .vf-bank > p { margin-block: 8px; }
+.vf-bank-tree { min-width: 0; }
+.vf-bank-tree > summary { color: var(--ink-primary); max-width: 100%; }
+.vf-bank-tree svg { width: 16px; height: 16px; flex: none; }
+.vf-bank-list {
+  max-height: min(44dvh, 420px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 5px;
+  border: 1px solid var(--card-edge);
+  border-radius: var(--radius-card);
+  background: var(--bg-sidebar);
+}
+.vf-bank-branch { display: flex; align-items: center; }
+.vf-bank-list button {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  gap: 8px;
+  padding: 5px 8px;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  text-align: start;
+  white-space: normal;
+}
+.vf-bank-list button.vf-bank-expand { flex: 0 0 44px; justify-content: center; }
+.vf-bank-list button:is([aria-current=page],[aria-pressed=true]) { background: var(--accent-soft); color: var(--accent); }
+.vf-bank-list button:hover { background: var(--bg-hover); }
+.vf-bank-list small { margin-inline-start: auto; white-space: nowrap; color: var(--ink-muted); }
 .vf-drill-nav { color: var(--ink-muted); font-size: 13px; }
 .vf-drill-nav > div { margin-inline: auto; }
 .vf-drill-nav input { width: 64px; text-align: center; padding-inline: 4px; }
@@ -99,8 +137,6 @@
   line-height: 1.6;
   border-radius: var(--radius-card);
 }
-.vf-drill-submit { background: var(--bg-hover); font-weight: 600; }
-.vf-drill-submit:hover:enabled { background: var(--accent-soft); color: var(--accent); }
 .vf-drill-review {
   display: grid;
   gap: 8px;
@@ -112,11 +148,11 @@
 .vf-drill-review div:not(:first-child) { border-top: 1px solid var(--border); padding-top: 12px; margin-top: 4px; }
 .vf-drill-review .vf-drill-prose { margin-top: 8px; }
 @container (width < 480px) {
+  .vf-domain > section { padding: 10px; }
   .vf-domain > header h2 { font-size: 20px; }
   .vf-domain > header select { font-size: 13.5px; padding-inline: 6px; }
-  .vf-coverage { grid-template-columns: minmax(0, 1fr); gap: 0; }
-  .vf-coverage details { border-width: 0 0 1px; border-radius: 0; }
-  .vf-coverage summary { display: flex; align-items: center; justify-content: space-between; padding: 8px 0; }
+  .vf-coverage { grid-template-columns: minmax(0, 1fr); }
+  .vf-coverage summary { display: flex; align-items: center; justify-content: space-between; }
   .vf-coverage span { gap: 8px; }
   .vf-coverage details > div { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .vf-pack-label select { flex: 1; }

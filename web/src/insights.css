@@ -10,10 +10,11 @@
   gap: 12px;
   background: var(--bg-sidebar);
   border-radius: var(--radius-card);
+  border: 1px solid var(--card-edge);
   padding: 16px;
 }
 .om-insight-setup p { text-wrap: pretty; }
-.om-insight-setup button { background: var(--bg-surface); border: 1px solid var(--border); }
+.om-insight-setup button { background: var(--bg-surface); }
 .om-insight-setup button:hover, .om-citation > summary:hover { background: var(--bg-hover); }
 .om-citation { min-width: 0; overflow-wrap: anywhere; }
 .om-citation > summary {

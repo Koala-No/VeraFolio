@@ -374,26 +374,120 @@ async def test_catalog_and_multimodal_chat_bind_selection_and_search_to_one_turn
         listed = await client.get(path + "/models")
         assert listed.json() == ["qwen-plus", "qwen3.5-plus"]
         assert (await client.get(path + "?models_only=true")).json()["models"]["available"] == listed.json()
-        ask = {"query": "循环队列", "web_search": True, "mode": "Solve", "image_hashes": [hashed]}
+        ask = {"query": "循环队列", "web_search": True, "mode": "Solve",
+               "image_hashes": [hashed] * 5, "study_goal": "复习 408"}
         preview_url = space + "/tutor/preview"
+        for invalid in [{"study_goal": "超" * 161}, {"source_scope": "all"}, {"image_hashes": [hashed] * 17}]:
+            assert (await client.post(preview_url, json=ask | invalid)).status_code == 422
         assert (await client.post(preview_url, json={**ask, "model_role": "task"})).status_code == 422
         assert (await client.post(preview_url, json={**ask, "model_role": SECOND})).status_code == 422
         selected = {"provider": str(upstream.base_url), "model": "qwen3.5-plus"}
         review = await preview(client, space, **ask, model_role=selected)
         assert review["model"] == selected["model"] and not calls
+        assert "## 验算" in review["playbook"]
         send_url = space + "/tutor/stream"
         body = {"token": review["token"], "confirm": True}
-        assert (await client.post(send_url, json=body)).status_code == 409
+        assert (await client.post(send_url, json={**body, "images": [image] * 17})).status_code == 422
+        assert (await client.post(send_url, json={**body, "images": [image] * 4})).status_code == 409
         assert not calls
-        frames = events(await client.post(send_url, json={**body, "images": [image]}))
+        frames = events(await client.post(send_url, json={**body, "images": [image] * 5}))
         assert frames[-1][0] == "done"
         assert calls[0]["model"] == selected["model"] and calls[0]["enable_search"] is True
-        assert "解题" in calls[0]["messages"][0]["content"]
-        assert calls[0]["messages"][-1]["content"][1] == {"type": "image_url", "image_url": {"url": image}}
-        follow = await preview(client, space, context=frames[-1][1]["context"], web_search=False)
+        assert review["playbook"] in calls[0]["messages"][0]["content"]
+        content = calls[0]["messages"][-1]["content"]
+        assert json.loads(content[0]["text"])["study_goal"] == ask["study_goal"]
+        assert content[1:] == [{"type": "image_url", "image_url": {"url": image}}] * 5
+        context = frames[-1][1]["context"]
+        assert (await client.post(preview_url, json={"query": "再解释", "context": context})).status_code == 409
+        follow = await preview(client, space, context=context, web_search=False, study_goal=ask["study_goal"])
         assert (await send(client, space, follow))[-1][0] == "done"
         assert not calls[1]["enable_search"] and calls[1]["model"] == "qwen-plus"
         assert image not in json.dumps(calls[1]) and "Answer" in json.dumps(calls[1])
+
+
+async def test_overview_only_sends_readable_positions_and_hides_closed_quiz_sources(client):
+    url = "/api/spaces"
+    sample = (await client.get(url)).json()[0]["id"]
+    sample_path = f"{url}/{sample}"
+    await client.post(sample_path + "/documents", json={"name": "答案.md", "text": "秘密答案"})
+    draft = (await client.patch(sample_path, json={"study_mode": "direct_test"})).json()["draft"]
+    space = (await client.post(url, json={"subject": "数学", "chapter": "导数"})).json()["id"]
+    docs = f"{url}/{space}/documents"
+    response = await client.post(docs, json={"name": "讲义.md", "text": "# 导数\n隐藏页\n\n可读第一页\n\n可读第二页"})
+    source = response.json()["id"]
+    await client.patch(f"{docs}/{source}", json={"chapter": "导数", "topics": [], "excluded_pages": [1]})
+    await client.post(docs, json={"name": "附录.md", "text": "# 其他\n范围外"})
+    assert (await client.patch(f"{url}/{space}", json={"position": 1})).status_code == 200
+    reply = await client.get(url + "/overview")
+    assert reply.status_code == 200 and reply.headers["cache-control"] == "no-store"
+    overview = {row["id"]: row for row in reply.json()}
+    assert set(overview) == {sample, space}
+    assert overview[sample]["pending"] and overview[sample]["kind"] == "practice"
+    assert not overview[sample]["sources"]
+    assert overview[space]["kind"] == "reading" and not overview[space]["pending"]
+    assert overview[space]["position"] == overview[space]["total"] == 2
+    assert {"id": source, "name": "讲义.md", "count": 2, "page": 2} in overview[space]["sources"]
+    assert all(word not in reply.text for word in ["秘密答案", "隐藏页", "可读第一页", "范围外", "batch_token"])
+    assert (await client.get(sample_path)).json()["draft"] == draft
+    batch = {**draft, "sheet": "A,B,D,C,B", "confirm_submission": True}
+    assert (await client.post(sample_path + "/submissions", json=batch)).status_code == 200
+    reviewed = (await client.get(url + "/overview")).json()[0]
+    assert reviewed["id"] == sample and reviewed["kind"] == "mastery" and reviewed["progress"] == 0
+    assert not reviewed["pending"] and reviewed["sources"][0]["name"] == "答案.md"
+
+
+async def test_tutor_scope_anchors_to_readable_units_and_keeps_answer_keys_local(database_url):
+    replies = [chunks({"delta": {"content": "OK"}, "finish_reason": "stop"}) for _ in range(2)]
+    async with tutoring(database_url, replies) as (client, _, calls):
+        created = await client.post("/api/spaces", json={"subject": "408", "chapter": "队列"})
+        space = "/api/spaces/" + created.json()["id"]
+        docs = space + "/documents"
+        notes = await client.post(docs, json={
+            "name": "a.md", "text": "# 队列\n入队操作\n\n扩容规则\n\n散列私密页",
+        })
+        hidden = docs + "/" + notes.json()["id"]
+        assert (await client.patch(hidden, json={"excluded_pages": [3]})).status_code == 204
+        await client.post(docs, json={"name": "b.md", "text": "# 队列\n散列表检索"})
+        await client.post(docs, json={"name": "c.md", "text": "# 其他\n散列私密章节"})
+        question = await client.post(docs, json={
+            "name": "q001.md", "text": "---\ndoc_type: 题目\nquestion_id: secret-id\n---\n"
+            "# 队列\n出队顺序？\n\n## 选项\nA. 先进先出\nB. 后进先出\n\n## 参考答案\nA\n私密解析",
+        })
+        assert (await client.patch(docs + "/" + question.json()["id"],
+                                   json={"chapter": "队列", "topics": ["队列"], "excluded_pages": []})).status_code == 204
+        unit = await preview(client, space, query="这一页说什么？", source_scope="unit")
+        assert [item["page"] for item in unit["passages"]] == [1]
+        assert "入队操作" in unit["passages"][0]["passage"]
+        document = await preview(client, space, query="这份文件有哪些考点？", source_scope="document")
+        assert [(p["document"], p["page"]) for p in document["passages"]] == [("a.md", 1), ("a.md", 2)]
+        for inventory_query in ["一共上传了多少份文件？", "请列一下已上传的文件。", "我上传过 scan.png 吗？"]:
+            inventory = await preview(client, space, query=inventory_query, source_scope="document")
+            assert not inventory["passages"] and inventory["manifest"]["count"] == 4
+        query = {"query": "散列", "source_scope": "workspace", "mode": "Research", "output_language": "en-US"}
+        workspace = await preview(client, space, **query)
+        assert workspace["passages"][0] == unit["passages"][0]
+        assert any("散列表检索" in p["passage"] for p in workspace["passages"])
+        assert "私密" not in str(workspace["passages"])
+        assert "## Research question" in workspace["playbook"]
+        reply = await send(client, space, workspace)
+        assert reply[-1][0] == "done"
+        assert workspace["playbook"] in calls[0][1]["messages"][0]["content"]
+        assert "私密" not in str(calls)
+        changed = query | {"context": reply[-1][1]["context"], "source_scope": "unit"}
+        assert (await client.post(space + "/tutor/preview", json=changed)).status_code == 409
+        state = (await client.get(space)).json()
+        position = next(i for i, c in enumerate(state["cards"]) if c["citation"]["document"] == "q001.md")
+        assert (await client.patch(space, json={"position": position})).status_code == 200
+        data = await preview(client, space, query="这道题是什么？", source_scope="unit", mode="Explain")
+        assert "B. 后进先出" in data["passages"][0]["passage"]
+        assert (await send(client, space, data))[-1][0] == "done"
+        assert "## 核心概念" in calls[1][1]["messages"][0]["content"]
+        assert "B. 后进先出" in str(calls[1])
+        search = await preview(client, space, query="出队顺序")
+        assert "B. 后进先出" in str(search["passages"])
+        for leak in ["secret-id", "doc_type", "参考答案", "私密解析"]:
+            assert leak not in str(calls[1])
+            assert leak not in str(search["passages"])
 
 
 async def test_provider_specific_search_and_recovery_after_bad_input(database_url):

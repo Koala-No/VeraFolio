@@ -4,7 +4,19 @@ import { diagnostic, fileLabel } from './filePrivacy'
 
 
 export type Space = { id: string; subject: string; chapter: string }
+export type SpaceOverview = {
+  id: string
+  due: number
+  kind: 'space' | 'mastery' | 'practice' | 'reading'
+  progress?: number
+  position?: number
+  total?: number
+  pending: boolean
+  updated?: number
+  sources: { id:string; name:string; count:number; page?:number }[]
+}
 export type SourceDocument = {
+  folder?: string
   media?: import('./media').Track
   id: string
   name: string
@@ -61,7 +73,7 @@ export type Card = {
   comparison?: string[][]
   citation?: Citation
 }
-export type Question = { verification_status?: Attempt["verification_status"]; corrected?: boolean; hints_used?: number; id: string; prompt: string; options: string[] }
+export type Question = { previous_attempts?: number; verification_status?: Attempt["verification_status"]; corrected?: boolean; hints_used?: number; id: string; prompt: string; options: string[] }
 export function choiceKeys(options: string[]) {
   return options.length === 2 ? '√×' : 'ABCD'
 }
@@ -120,6 +132,7 @@ export type BatchResult = {
     evidence: Record<string, Attempt[]>
     retest: {
       total: number
+      paired: number
       passed: number
       not_started: number
       assisted: number
@@ -142,7 +155,7 @@ export type Action =
   | { confirm_walkthrough: true }
   | { study_mode: Workbench['study_mode'] }
   | { quiz_document: string }
-  | { restart_batch: string }
+  | { restart_batch: string; latest?: boolean }
   | { practice: string; round_token: string }
   | { practice_token: string; hint: number }
   | { practice_token: string; response: string }
@@ -201,7 +214,7 @@ export type Workbench = Space & {
 
 export class AccessDenied extends Error {}
 export class EmbeddingApproval extends Error {
-  readonly preview: { space_id: string; provider: string; model: string; passages: string[] }
+  readonly preview: { space_id: string; provider: string; model: string; passages: string[]; revision?:string }
   constructor(preview: EmbeddingApproval['preview']) {
     super('请核对向量服务和待发送的内容。')
     this.preview = preview

@@ -79,7 +79,8 @@ export function useChatControls(space?: string) {
   }
 }
 
-export function useModelPrompt(refocus: () => void, configure?: () => void) {
+export function useModelPrompt(refocus: () => void, configure?: () => void,
+  local?: { name: string; create: (importSources: boolean) => void }) {
   const { t } = useLanguage()
   const id = useId()
   const dialog = useRef<HTMLDialogElement>(null)
@@ -87,16 +88,26 @@ export function useModelPrompt(refocus: () => void, configure?: () => void) {
     open: () => dialog.current!.showModal(),
     prompt: configure && <dialog ref={dialog} className="om-import-dialog vf-connect-dialog" aria-labelledby={id}
       onClose={event => {
-        const accepted = event.currentTarget.returnValue === 'configure'
+        const next = event.currentTarget.returnValue
         event.currentTarget.returnValue = ''
         refocus()
-        if (accepted) configure()
+        if (next === 'configure') configure()
+        if (next === 'space' || next === 'import') local!.create(next === 'import')
       }}>
-      <h2 id={id}>{t('现在配置模型吗？','Set up a model now?')}</h2>
+      <h2 id={id}>{local?.name ? t('开始学习 ', 'Study ') + local.name : t('现在配置模型吗？','Set up a model now?')}</h2>
       <p>{t('还没有连接模型。你的问题会留在这里。','No model is connected yet. Your draft will stay here.')}</p>
+      {local && <>
+        <p>{t('创建学习空间、导入资料和做题都可以离线完成。', 'Create a space, import materials and practice offline.')}</p>
+        <div className="flex-wrap mb-3">
+          <button type="button" onClick={() => dialog.current!.close('import')}>{t('导入资料', 'Import materials')}</button>
+          <button type="button" className="primary" onClick={() => dialog.current!.close('space')}>
+            {local.name ? t('创建 ', 'Create ') + local.name + t('空间',' space') : t('创建学习空间','Create a space')}
+          </button>
+        </div>
+      </>}
       <div>
         <button type="button" onClick={() => dialog.current!.close()}>{t('稍后','Later')}</button>
-        <button type="button" className="primary" onClick={() => dialog.current!.close('configure')}>{t('去配置','Set up now')}</button>
+        <button type="button" className={local ? '' : 'primary'} onClick={() => dialog.current!.close('configure')}>{t('去配置','Set up now')}</button>
       </div>
     </dialog>,
   }

@@ -4,9 +4,100 @@ import { join } from 'node:path'
 import { closeSettings, openPane, openSettings, openStudyActions, openStudyTool } from './nav'
 
 async function openBank(panel: Locator, path: string) {
-  await panel.getByText('打开本机题库', { exact:true }).click()
   await panel.getByLabel('Obsidian-v2 / DeepTutor-v2').setInputFiles(path)
 }
+
+test('A bank and unfinished answers stay on one device in one space and are purged with it', async ({page}) => {
+  await page.goto('/')
+  const result = await page.evaluate(async () => {
+    const {localRequest:run} = await import('../src/localVault.ts')
+    const create = () => run<{id:string}>('', 'POST', {subject:'材料',chapter:'第一章'})
+    const space = '/' + (await create()).id, other = '/' + (await create()).id
+    const bank = '/exam-bank/11408', draft = '/drill-drafts/' + 'f'.repeat(64)
+    await run(space + bank,'PUT',{cursor:{subject:'408', index:0}, items:[], skipped:['private-file.md'], images:{}})
+    await run(space + draft,'PUT',{id:'f'.repeat(64),attempt:1,answer:'private-draft',marked:[],seconds:0})
+    const own = await run(space + bank,'GET')
+    const isolated = await run(other + bank,'GET')
+    const archive = JSON.stringify(await run('/sync','GET'))
+    await run(space,'DELETE')
+    return {own, isolated, archive, removed:await run(space + bank,'GET'), cleared:await run(space + draft,'GET')}
+  })
+  expect(result.own).toMatchObject({skipped:['private-file.md']})
+  expect(result.archive).not.toMatch(/private-file|private-draft/)
+  expect([result.isolated,result.removed,result.cleared]).toEqual([null,null,null])
+})
+
+test('A remote drill rebases the local draft once and preserves its text through resubmission', async ({page}) => {
+  await page.goto('/')
+  const result = await page.evaluate(async () => {
+    const {localRequest:run} = await import('../src/localVault.ts')
+    const root = '/' + (await run<{id:string}>('','POST',{subject:'自测',chapter:'专项'})).id
+    const id = 'a'.repeat(64), path = root + '/drills', draft = root + '/drill-drafts/' + id
+    const first = {id, answer:'A', attempt:1, seconds:0, marked:[]}
+    await run(path,'PUT',first)
+    await run(draft,'PUT',{...first, answer:'本机草稿', attempt:2})
+    const {events} = await run<import('../src/syncVault').Archive>('/sync','GET')
+    const source = events.find(e => e.entity_kind === 'drills')!
+    const remote = {...source, device_id:crypto.randomUUID(), event_id:crypto.randomUUID(),
+      hlc:[source.hlc[0]+1,0], payload:{...first, answer:'B', attempt:2}}
+    await run('/sync','PUT',{events:[remote,remote],blobs:{}})
+    const resumed = await run<import('../src/packs/domain').Drill>(draft,'GET')
+    await run(path,'PUT',resumed)
+    await run(path,'PUT',resumed)
+    return {resumed, counts:await run(path,'GET'), pending:await run(draft,'GET')}
+  })
+  expect(result.resumed).toMatchObject({answer:'本机草稿',attempt:3})
+  expect(result.counts).toEqual({['a'.repeat(64)]:3})
+  expect(result.pending).toBeNull()
+})
+
+test('Reopening a nested bank restores unique legacy answers, drafts and ink without assigning ambiguous records', async ({page}, info) => {
+  const folder = info.outputPath('Obsidian-v2')
+  const card = '---\ndoc_type: 题目\n科目: 申论\n模块: 题目\n---\n## 材料\n原文\n## 题目\n概括\n## 参考答案\n要点'
+  for (const dir of ['A/2030','A/2031','B/2031']) {
+    await mkdir(join(folder,dir),{recursive:true})
+    await writeFile(join(folder,dir,'q001.md'),card)
+  }
+  for (const name of ['q002.md','q003.md']) await writeFile(join(folder,'A/2030',name),card)
+  await page.goto('/')
+  await openSettings(page)
+  await page.getByText('记忆与技能').click()
+  await page.getByLabel('学科包').selectOption('guokao')
+  await closeSettings(page,'Escape')
+  await openPane(page,'学习主区')
+  await page.evaluate(async () => {
+    const {localRequest:run} = await import('../src/localVault.ts')
+    const {digest} = await import('../src/study.ts')
+    const root = '/' + (await run<{id:string}[]>('','GET'))[0].id
+    const legacy = (year:string,file:string) => digest(['guokao','申论',[year,file],'概括','原文'])
+    const reply = {answer:'旧答卷', marked:[], seconds:0, attempt:1}
+    for (const year of ['2030','2031']) await run(root+'/drills','PUT',{...reply,id:await legacy(year,'q001.md')})
+    const id = await legacy('2030','q002.md')
+    await run(root+'/drill-drafts/'+id,'PUT',{...reply,id,answer:'旧草稿'})
+    await run(root+'/ink/edit','POST',{
+      target:{document_id:'passage:'+await legacy('2030','q003.md'),unit_index:1,question_id:null},
+      add:[{id:crypto.randomUUID(),width:3,tool:'pen',color:'#18181b',points:[[0.1,0.2,0.5]]}],remove:[],
+    })
+  })
+  const panel = page.getByRole('region',{name:'学科练习'})
+  await openBank(panel,folder)
+  const next = panel.getByRole('button',{name:'下一题'})
+  const response = panel.getByLabel('我的作答')
+  await expect(response).toHaveValue('旧答卷')
+  await expect(panel).toContainText('已练 1 次')
+  await next.click()
+  await expect(response).toHaveValue('旧草稿')
+  await next.click()
+  await expect(panel).toContainText('已保存 1 笔')
+  await next.click()
+  await expect(response).toHaveValue('')
+  await response.fill('第一份')
+  await panel.getByRole('button',{name:'逐点评议'}).click()
+  await expect(panel).toContainText('已练 1 次')
+  await next.click()
+  await expect(response).toHaveValue('')
+  await expect(panel).toContainText('未练习')
+})
 
 test('Switching to reading and back keeps the open bank and unfinished response', async ({page}, info) => {
   await page.goto('/')
@@ -46,6 +137,7 @@ test('Mounts, custom instructions and presets follow a single space through relo
   await expect(panel).toContainText('DS')
   await expect(page.getByLabel('切换学习空间').locator('option:checked')).toContainText('11408')
   for (const code of ['CO','OS','CN']) await expect(panel).toContainText(code)
+  await panel.getByText('考点覆盖与教材约定').click()
   await panel.getByLabel('教材约定').selectOption('tail')
   await expect(panel.getByLabel('教材约定')).toHaveValue('tail')
   const view = panel.getByLabel('专项练习')
@@ -133,7 +225,6 @@ test('English domain controls and review prompts preserve the original bank text
     const practice = panel.getByLabel('Practice area')
     await expect(practice).toContainText(area)
     await practice.selectOption({label:area})
-    await panel.getByText('Open local bank').click()
     await panel.getByLabel('Obsidian-v2 / DeepTutor-v2').setInputFiles('tests/banks/' + pack)
     await expect(panel).toContainText(source)
     await expect(panel).not.toContainText(/证据|evidence/i)
@@ -179,8 +270,8 @@ test('Timed drills and annotated rubric practice never create mastery', async ({
   await expect(panel).toContainText('待补 · 逐点引用材料事实')
   await expect(panel).toContainText('1 / 4')
   await page.reload()
-  await openBank(panel,'tests/banks/guokao')
-  await panel.getByLabel('专项练习').selectOption({label:'申论 · 材料批注'})
+  await openPane(page,'学习主区')
+  await expect(panel.getByLabel('专项练习')).toHaveValue('申论')
   await expect(article).toContainText('已保存 1 笔')
   await expect(panel.getByLabel('我的作答')).toHaveValue('开放时段与需求错位')
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBeTruthy()
@@ -197,6 +288,8 @@ test('Reselecting a subject restores local practice without archiving cards or s
   const body = '---\ndoc_type: 题目\n科目: 408\n模块: 选择\n---\n## 题目\n纸上题干\n## 参考答案\n隐藏内容\n## 出处\n疑点'
   await writeFile(join(paper, 'q001.md'), body)
   await writeFile(join(paper,'q002.md'),'---\n科目: [\n---\n破损的元数据')
+  await mkdir(join(paper,'补充'))
+  await writeFile(join(paper,'补充','q001.md'),'## 题目\n无清单的本机题目\n## 参考答案\n练习')
   await page.goto('/')
   await openSettings(page)
   await page.getByText('记忆与技能').click()
@@ -211,6 +304,14 @@ test('Reselecting a subject restores local practice without archiving cards or s
     await expect(panel).toContainText('跳过 1 张无效题卡')
     await expect(panel).toContainText('待核 · 暂停判分')
     if (path === folder) {
+      const browse = panel.getByText(/^题库目录/)
+      await browse.click()
+      await panel.getByRole('button',{name:'展开目录 DeepTutor-v2/DS/DS-2030/补充'}).click()
+      await panel.getByRole('button',{name:'练习题卡 DeepTutor-v2/DS/DS-2030/补充/q001.md'}).click()
+      await expect(panel).toContainText('无清单的本机题目')
+      await browse.click()
+      await panel.getByRole('button',{name:'练习目录 DeepTutor-v2/DS',exact:true}).click()
+      await expect(panel.getByLabel('题序')).toHaveAttribute('max','2')
       await panel.getByLabel('我的作答').fill('本机回答')
       await panel.getByRole('button',{name:'逐点评议'}).click()
       await expect(panel).toContainText('已暂停答案对照')

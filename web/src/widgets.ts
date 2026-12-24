@@ -60,9 +60,9 @@ function svg(source: string) {
 }
 
 function mermaid(source: string) {
-  check(/^(?:(?:graph|flowchart) +(TD|TB|BT|LR|RL)|mindmap)[ \t]*[;\n\r]\s*\S/.test(source))
-  check(source.length <= 3000 && source.split(/[;\n]/).length <= 48)
-  check(!/[<%&@:\\]|\b(click|style|classDef|linkStyle|href|url)\b/i.test(source))
+  check(/^(?:(?:graph|flowchart) +(TD|TB|BT|LR|RL)|mindmap|sequenceDiagram|stateDiagram(?:-v2)?|classDiagram|erDiagram)[ \t]*[;\n\r]\s*\S/.test(source))
+  check(source.length <= 6000 && source.split(/[;\n]/).length <= 96)
+  check(!/[<%&@\\]|:\/\/|\b(click|style|classDef|linkStyle|href|url|links?|callback|javascript|data\s*:)\b/i.test(source))
   return { kind: 'mermaid', content: source } as const
 }
 

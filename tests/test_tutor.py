@@ -184,7 +184,13 @@ async def test_space_playbooks_are_ordered_preview_bound_and_scoped(database_url
         drill = {"id": "f" * 64, "seconds": 3, "marked": [0], "answer": "own text"}
         path = "/drills/" + drill["id"]
         assert (await client.put(url + "/drills", json=drill)).status_code == 204
-        assert (await client.get(url + path)).json() == drill
+        assert (await client.get(url + path)).json() == drill | {"attempt": 1}
+        again = drill | {"attempt": 2, "answer": "second response"}
+        for _ in range(2):
+            assert (await client.put(url + "/drills", json=again)).status_code == 204
+        assert (await client.put(url + "/drills", json=drill)).status_code == 409
+        assert (await client.put(url + "/drills", json=again | {"attempt": 4})).status_code == 409
+        assert (await client.get(url + path)).json() == again
         assert (await client.get(other + path)).json() is None
         assert (await client.request("DELETE", url + "/history", json={"confirm": True})).status_code == 204
         assert (await client.get(url + path)).json() is None

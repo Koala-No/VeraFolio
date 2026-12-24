@@ -73,6 +73,8 @@ fn target() -> Result<&'static str, &'static str> {
     return windows::target();
     #[cfg(all(target_os = "android", target_arch = "aarch64"))]
     return Ok("android-arm64");
+    #[cfg(target_os = "macos")]
+    return Ok("macos-universal");
     #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
     {
         use tauri::utils::{config::BundleType, platform::bundle_type};
@@ -83,6 +85,7 @@ fn target() -> Result<&'static str, &'static str> {
     }
     #[cfg(not(any(
         windows,
+        target_os = "macos",
         all(target_os = "android", target_arch = "aarch64"),
         all(target_os = "linux", target_arch = "x86_64")
     )))]
@@ -177,6 +180,7 @@ pub(crate) async fn check_update(
             "windows-x64-msi" => format!("VeraFolio_{version}_x64_en-US.msi"),
             "windows-x64-portable" => "verafolio.exe".to_owned(),
             "linux-amd64" => format!("VeraFolio_{version}_amd64.deb"),
+            "macos-universal" => format!("VeraFolio_{version}_universal.dmg"),
             "android-arm64" => format!("VeraFolio_{version}_android-arm64.apk"),
             _ => return Err("unsupported"),
         };
@@ -298,6 +302,29 @@ fn verify_and_install(
     return windows::install(app, path, update.target);
     #[cfg(target_os = "android")]
     return android::install(app, path, update.target);
+    #[cfg(target_os = "macos")]
+    {
+        use std::process::Command;
+        // A direct HTTP download may lack Finder's quarantine flag. Require Gatekeeper approval.
+        if !Command::new("/usr/sbin/spctl")
+            .args(["-a", "-t", "open", "--context", "context:primary-signature"])
+            .arg(path)
+            .status()
+            .map_err(|_| "verify")?
+            .success()
+        {
+            return Err("verify");
+        }
+        if !Command::new("/usr/bin/open")
+            .arg(path)
+            .status()
+            .map_err(|_| "install")?
+            .success()
+        {
+            return Err("install");
+        }
+        Ok(())
+    }
     #[cfg(target_os = "linux")]
     {
         use std::process::Command;
@@ -326,7 +353,12 @@ fn verify_and_install(
         }
         Ok(())
     }
-    #[cfg(not(any(windows, target_os = "android", target_os = "linux")))]
+    #[cfg(not(any(
+        windows,
+        target_os = "android",
+        target_os = "linux",
+        target_os = "macos"
+    )))]
     Err("unsupported")
 }
 

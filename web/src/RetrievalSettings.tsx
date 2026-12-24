@@ -9,6 +9,7 @@ export function RetrievalSettings({ space, data }: { space: string; data: Retrie
   const { t } = useLanguage()
   const path = '/' + space + '/retrieval'
   const [backend, setBackend] = useState<string>()
+  const [edited, setEdited] = useState(false)
   const cache = useQueryClient()
   const queryKey = ['retrieval', space]
   const update = useMutation({
@@ -26,6 +27,7 @@ export function RetrievalSettings({ space, data }: { space: string; data: Retrie
       return request<Retrieval>(path, 'PUT', selection)
     },
     onSuccess: data => {
+      setEdited(false)
       cache.setQueryData(queryKey, data)
       void cache.invalidateQueries({ queryKey: ['middleware',space] })
     },
@@ -37,7 +39,7 @@ export function RetrievalSettings({ space, data }: { space: string; data: Retrie
     value.provider !== 'local' && value.endpoint, value.store_endpoint,
   ].filter(Boolean).join(' · ')
   const pending = index_health === 'needs_reindex'
-  const preview = update.error instanceof EmbeddingApproval && update.error.preview
+  const preview = !data.quiz_pending && update.error instanceof EmbeddingApproval && update.error.preview
   const previewHeading = useRef<HTMLHeadingElement>(null)
   useEffect(() => {
     if (preview) {
@@ -46,6 +48,10 @@ export function RetrievalSettings({ space, data }: { space: string; data: Retrie
     }
   }, [preview])
   const heading = t('检索索引', 'Search index')
+  if (data.quiz_pending) return <section aria-label={heading} className="om-index">
+    <h2>{heading}</h2>
+    <p>{t('交卷后可调整检索并重建索引。', 'Submit the quiz before changing or rebuilding the index.')}</p>
+  </section>
   return (
     <section aria-label={heading} className="om-index">
       <div className="om-section-header">
@@ -57,7 +63,10 @@ export function RetrievalSettings({ space, data }: { space: string; data: Retrie
       <p>{t(`共 ${count} 份资料`, count === 1 ? '1 source' : `${count} sources`)}</p>
       <p>{t('当前索引', 'Current index')} · {fingerprint(active)}</p>
       {pending && <p>{t('目标索引', 'Next index')} · {fingerprint(target)}</p>}
-      <form key={JSON.stringify(target)} onChange={() => update.reset()} onSubmit={event => {
+      <form key={JSON.stringify(target)} onChange={() => {
+        setEdited(true)
+        update.reset()
+      }} onSubmit={event => {
         event.preventDefault()
         update.mutate(event.currentTarget)
       }}>
@@ -83,9 +92,11 @@ export function RetrievalSettings({ space, data }: { space: string; data: Retrie
             </>}
           </div>
           {server && <p className="om-muted-note">{data.qdrant ?? t('可在服务器配置 Qdrant 地址。', 'Configure a Qdrant URL on the hub.')}</p>}
+          {!server && (backend ?? target.backend) === 'qdrant' && <p>{t('应用设置会先连接 Qdrant 检查地址和密钥。写入资料向量前会请你确认。', 'Applying settings checks your Qdrant URL and key. You will be asked before sending source vectors.')}</p>}
+          {pending && edited && <p>{t('请先应用更改，再重建索引。', 'Apply changes before rebuilding the index.')}</p>}
           <div className="flex gap-2 flex-wrap">
             <button className="om-apply-index">{t('应用检索设置', 'Apply search settings')}</button>
-            {pending && !preview && <button type="button" className="om-settings-submit" onClick={() => update.mutate({})}>{t('重建索引', 'Rebuild index')}</button>}
+            {pending && !edited && !preview && <button type="button" className="om-settings-submit" onClick={() => update.mutate({})}>{t('重建索引', 'Rebuild index')}</button>}
           </div>
         </fieldset>
       </form>

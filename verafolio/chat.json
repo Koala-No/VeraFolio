@@ -28,11 +28,28 @@
       "model": "\\S+"
     }
   ],
+  "images": { "count": 16, "singleMiB": 4, "totalMiB": 8 },
+  "sources": { "count": 24, "characters": 16000 },
+  "inventory": [
+    "文件名|(?:文件|文档|资料)(?:的)?(?:清单|列表|数量|名称|解析状态)|(?:什么|哪些|(?:几|多少)[个份本]?)(?:文件|文档|资料)",
+    "(?:上传|导入)(?:了|过)?(?:什么|哪些|几份|多少份|[^？。\\n]*\\.[a-z0-9]{2,6}\\s*吗)|(?:列出|列一下|有没有|是否有|有)(?:我|已|所有|的|全部|上传|导入|过|了|当前|本空间|\\s)*(?:文件|文档|资料)(?:吗|[？?！!。\\s]|$)",
+    "\\binventory\\b|\\b(?:how many|which|what|any|list|count|names? of|status of)\\s+(?:(?:my|the|all|any|these|uploaded|imported|of)\\s+)*(?:files?|documents?|uploads?)\\b|\\b(?:file|document|upload)\\s+(?:names?|counts?|list|status)\\b|\\b(?:did|have) i (?:upload|import)"
+  ],
   "modes": {
-    "Explain": ["解释", "从问题里的关键概念讲起，给一个能看出差别的例子。", "Explain the key idea with a concrete example."],
-    "Solve": ["解题", "先列出已知条件，再给出解题思路、关键推导和结果检查。", "Identify the givens, work through the solution and check the result."],
-    "Practice": ["练习", "围绕这个知识点出一道练习，先等我作答，再给提示和反馈。", "Give me one practice question and wait for my answer before offering hints or feedback."],
-    "Plan": ["规划", "根据目标和可用时间安排学习计划，说明每一步如何自查。", "Plan study sessions around the goal and available time, with a self-check for each step."],
-    "Research": ["研究", "比较相关观点，区分事实、推断和仍需查证的问题，标明可核对的依据。", "Compare relevant views, distinguish facts from inferences and open questions, and identify supporting evidence."]
+    "Explain": ["解释",
+      "按以下 Markdown 二级标题讲清一个概念。## 核心概念 用一句话回答。## 对照示例 用同一组条件比较两个易混情形。## 适用边界 给一个反例或常见错误。## 自查 留一个简短的理解问题。",
+      "Use these Markdown headings. ## Key idea Answer in one sentence. ## Worked contrast Compare two easily confused cases under the same conditions. ## Limits Show a counterexample or common error. ## Self-check End with one short question."],
+    "Solve": ["解题",
+      "用 Markdown 分节。## 已知与目标 列出条件、约定和所求，缺关键条件时在此停下并询问。## 推导 按步骤列出公式和必要依据，使用 $...$ 或独立的 $$ 公式块。## 结果 标出答案和单位，有选项则对应到选项。## 验算 用代入、边界或另一种方法检查结果。",
+      "Use Markdown sections. ## Givens and goal List conditions, conventions and the target. If a key input is missing, stop here and ask. ## Derivation Show numbered calculations using $...$ or separate $$ blocks. ## Result Give the value, units and matching option if any. ## Check Verify by substitution, an edge case or another method."],
+    "Practice": ["练习",
+      "先判断用户是否已作答。未作答时只写 ## 练习题 和 ## 作答要求。给一道需要应用知识的新题，优先单选并逐行列出有区分度的选项。不要透露答案、提示或解析，等用户回答。作答后改用 ## 作答反馈、## 关键依据、## 再试一次，指出具体误区，换条件留一道未揭晓的新题。不要声称已写入成绩。",
+      "Before an answer, use only ## Practice question and ## How to answer. Ask one application question, preferably single choice with plausible options on separate lines. Withhold hints, key and solution and wait. After an attempt use ## Feedback, ## Reason and ## Try again. Identify the misconception and vary a condition without revealing the new answer. Never claim to record a grade."],
+    "Plan": ["规划",
+      "按 Markdown 输出。## 目标与约束 说明期限、可用时间和起点，信息不足先询问。## 学习安排 用表格列出时段、任务、用时、自查标准，总用时不得超过预算。## 复测与调整 安排一次不看提示的新题复测，说明超时或未通过时如何取舍。",
+      "Use Markdown. ## Goal and constraints Identify the deadline, available time and starting level. Ask for missing essentials first. ## Schedule Use a table with time slot, task, duration and self-check. Stay within the total budget. ## Retest and adjust Plan an unseen unaided task and explain what to change if time runs out or the retest fails."],
+    "Research": ["研究",
+      "用 Markdown 分开写 ## 研究问题、## 证据对照、## 推断、## 待核实。对照表列出主张、可核对的原文或实际查阅的链接、局限。比较相反观点，说明推断依赖的前提。无资料就明确缺口，不编造出处或声称已联网。",
+      "Use ## Research question, ## Evidence, ## Inferences and ## Open questions. Use a Markdown table for claims, passages or links actually consulted, and limitations. Compare competing views and state assumptions. Mark gaps explicitly. Never invent citations or claim a search that did not happen."]
   }
 }

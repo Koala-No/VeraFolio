@@ -86,7 +86,8 @@ function valid(e: SyncEnvelope) {
         Number.isInteger(p.uncertain) && Number(p.uncertain) >= 0 && Number(p.uncertain) <= p.attempts.length &&
         Number.isInteger(p.aided) && Number(p.aided) >= 0 && Number(p.aided) <= p.attempts.length
     case 'drills': return id === p.id && hash.test(id) && !hashes.length && typeof p.answer === 'string' &&
-      p.answer.length <= 16000 && Array.isArray(p.marked) && p.marked.every(Number.isInteger) &&
+      p.answer.length > 0 && p.answer.length <= 16000 && Array.isArray(p.marked) && p.marked.every(Number.isInteger) &&
+      (!Object.hasOwn(p,'attempt') || Number.isSafeInteger(p.attempt) && Number(p.attempt) > 0) &&
       Number.isSafeInteger(p.seconds) && Number(p.seconds) >= 0
     case 'media_notes': {
       const text = typeof p.text === 'string' && p.text.trim()
@@ -216,6 +217,13 @@ export function project(events: SyncEnvelope[]): Workspace | null {
         if (scored.has(item)) continue
         scored.add(item)
       }
+    }
+    if (kind === 'drills' && op === 'put') {
+      // mergeSync deduplicates submissions by event ID. Offline devices can assign the same ordinal.
+      const last = rows.get(key)
+      const attempt = last ? Number(last.payload.attempt) + 1 : 1
+      rows.set(key, {...event, payload:{...payload, attempt}})
+      continue
     }
     if (kind === 'session') Object.assign(session, { [id]: op === 'put' ? structuredClone(payload.value) : defaults[id as keyof Session] })
     else if (op === 'delete') {

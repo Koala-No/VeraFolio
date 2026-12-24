@@ -57,14 +57,9 @@
   overflow-wrap: anywhere;
   font: 14px/1.625 var(--font-mono);
 }
-.om-markdown [role=math] { font-family: "Cambria Math", var(--font-reading); }
-.reader-equation {
-  white-space: pre;
-  overflow-x: auto;
-  text-align: center;
-  font-size: 1.15em;
-  padding-block: .35em;
-}
+.om-markdown.reader-prose :is(pre,p,td,th,strong) { color: inherit; }
+.om-markdown.reader-prose :is(table,p) { font-size: inherit; }
+.om-markdown.reader-prose a { color: inherit; text-decoration-color: currentColor; }
 .ink-page mark { color: inherit; background: color-mix(in srgb, var(--accent) 18%, transparent); }
 .om-reading-title {
   display: flex;
@@ -268,3 +263,21 @@ button.pdf-figure { display: block; max-width: 100%; padding: 0; border: 0; curs
 .pdf-zoom strong { overflow-wrap: anywhere; text-wrap: balance; font-weight: 500; }
 .pdf-zoom button { flex: none; }
 .pdf-zoom .zoom-controls { background: var(--bg-sidebar); border-radius: var(--radius-ctrl); }
+.source-reference {
+  margin-block: 16px;
+  padding: 16px;
+  border-radius: var(--radius-card);
+  border: 1px solid var(--card-edge);
+  box-shadow: var(--card-shadow);
+}
+.source-reference summary {
+  min-height: 44px;
+  padding-block: 12px;
+  color: var(--ink-muted);
+  cursor: pointer;
+}
+.source-reference [aria-pressed=true] {
+  color: var(--accent);
+  background: var(--selected);
+  box-shadow: var(--control-active);
+}

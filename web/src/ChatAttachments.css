@@ -7,6 +7,11 @@
   font: 13px/1.5 var(--font-body);
   color: var(--ink-muted);
 }
+.vf-chat-files .vf-chat-images {
+  max-height: min(25dvh, 140px);
+  overflow-y: auto;
+  padding: 3px;
+}
 .vf-chat-images {
   display: flex;
   flex-wrap: wrap;

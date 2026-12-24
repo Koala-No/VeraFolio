@@ -1,16 +1,17 @@
 import { MediaImport } from './MediaStudy'
 import { ScanPreview } from './ScanPreview'
 import { LinkedFolder } from './LinkedFolder'
-import { windowsDesktop, readLinkedFile, type FolderLink } from './folders'
+import { windowsDesktop, readLinkedFile, isMaterialPath, materialAccept, materialFormats, type FolderLink } from './folders'
 import { diagnostic, fileLabel } from './filePrivacy'
 import { server } from './storage'
 import { useLanguage, type Translate } from './language'
 import { Figures, locator } from './Reading'
+import { isQuestionFile, questionPage } from './markdown'
 import { LinkedSources } from './LinkedSources'
 import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { BookOpen, Captions, ChevronDown, FilePlus2, FileText, Plus, Search, ShieldCheck, Text, Upload, X } from 'lucide-react'
+import { BookOpen, Captions, ChevronDown, FilePlus2, FileText, FolderOpen, FolderTree, Layers, Plus, Search, ShieldCheck, Text, Upload, X } from 'lucide-react'
 import './materials.css'
-import { useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { EmbeddingApproval, importDocument, request, stages, type IngestionStage, type Citation, type Workbench, type SourceDocument } from './api'
 
@@ -22,7 +23,7 @@ const materialErrors = new Map(Object.entries({
   '请提供非空的有效正文': 'Enter valid, nonempty text.',
   '请为未解析的单元补录有效正文': 'Enter the missing text for an unparsed unit.',
   '只能补录当前资料中尚未解析的页': 'Choose an unparsed page in this source to enter its text.',
-  '请提供含有正文的 UTF-8 文本': 'Choose a UTF-8 text file with some content.',
+  '请提供有效的 TXT 纯文本，支持 UTF-8、带 BOM 的 UTF-16 和 GB18030': 'Choose a plain TXT file in UTF-8, UTF-16 with BOM or GB18030.',
   '请将 Markdown 文件另存为 UTF-8 后重试': 'Save the Markdown file as UTF-8 and retry.',
   '文件内容不完整，请重新导出后重试': 'The file is incomplete. Export it again and retry.',
   '文件解压后超过 256 MB，请分卷导入': 'The extracted files exceed 256 MB. Split the file and import each part.',
@@ -40,6 +41,7 @@ const materialErrors = new Map(Object.entries({
   '不支持此文件格式，请检查文件扩展名': 'Unsupported format. Check the file extension.',
   '文件不可用，请刷新目录': 'The file is unavailable. Refresh the folder.',
   '文件已变化，请重新扫描': 'The file has changed. Scan the folder again.',
+  '目录清单无效，请重新扫描': 'Invalid folder path. Choose the folder again.',
   '请先完成进行中的测验': 'Finish the current quiz first.',
   '导入连接中断，请检查资料列表': 'The import connection was interrupted. Check your sources before retrying.',
   '请重新配置嵌入服务': 'Configure the embedding service again.',
@@ -65,7 +67,7 @@ for (const ext of ['.docx', '.pptx', '.xlsx', '.epub', '.xmind']) {
   materialErrors.set(`无法读取 ${ext}，请检查文件或重新导出后重试`, `Cannot read ${ext}. Check the file or export it again.`)
 }
 
-function explain(t: Translate, reason: string, fallback: string) {
+export function explainMaterialError(t: Translate, reason: string, fallback: string) {
   if (reason === cancelled) return t(cancelled, 'Sending cancelled.')
   if (reason === 'Failed to fetch') return t('请检查连接后重试。', 'Check your connection and retry.')
   const translated = materialErrors.get(reason.replace(/。$/, ''))
@@ -73,26 +75,14 @@ function explain(t: Translate, reason: string, fallback: string) {
 }
 
 type TransferState = { stage: IngestionStage | 'waiting' } | { stage: 'failed'; reason: string }
-type Transfer = { file: File | FolderLink; attempt: number } & TransferState
+type Transfer = { id: string; file: File | FolderLink; attempt: number } & TransferState
 
-export function Remove({
-  type,
-  name,
-  path,
-  onRemoved,
-}: {
-  type: '资料' | '空间' | '学习记录'
-  name: string
-  path: string
-  onRemoved: () => void
-}) {
+function RemoveSource({ name, path, onRemoved }: { name: string; path: string; onRemoved: () => void }) {
   const { t } = useLanguage()
   const [confirming, setConfirming] = useState(false)
-  const history = type === '学习记录'
-  const label = t(type, history ? 'history' : type === '空间' ? 'space' : 'source')
   const remove = useMutation({
     networkMode: 'always',
-    mutationFn: () => request<void>(path, 'DELETE', history ? { confirm: true } : undefined),
+    mutationFn: () => request<void>(path, 'DELETE'),
     onSuccess: async () => {
       await onRemoved()
       setConfirming(false)
@@ -102,39 +92,26 @@ export function Remove({
     <div className="remove">
       {confirming ? (
         <>
-          {history ? (
-            <p>{t('仅删除「', 'Delete submitted quizzes, completed practice and disputes for “')}{name}{t('」的已交卷记录、已完成练习及相关异议，保留资料和未交卷草稿。删除后无法撤销。', '”. Sources and unfinished drafts will remain. This cannot be undone.')}</p>
-          ) : (
-            <p>{t('将永久删除「', 'Permanently delete “')}{name}{t('」及', '” and its ')}{type === '空间' ? t('全部资料和学习记录', 'materials and study history') : t('正文和索引', 'text and index')}{t('，无法撤销。', '. This cannot be undone.')}</p>
-          )}
+          <p>{t('将永久删除「' + name + '」及正文和索引，无法撤销。', 'Permanently delete “' + name + '” and its text and index. This cannot be undone.')}</p>
           <div className="flex gap-2 flex-wrap">
             <button disabled={remove.isPending} onClick={() => setConfirming(false)}>
               {t('取消删除', 'Cancel deletion')}
             </button>
             <button disabled={remove.isPending} className="danger" onClick={() => remove.mutate()}>
-              {t('永久删除', 'Permanently delete ')}{label}
+              {t('永久删除资料', 'Permanently delete source')}
             </button>
           </div>
           {remove.error && (
             <p role="alert">
-              {explain(t, remove.error.message, t('删除失败，请检查连接后重试。', 'Deletion failed. Check your connection and retry.'))}
+              {explainMaterialError(t, remove.error.message, t('删除失败，请检查连接后重试。', 'Deletion failed. Check your connection and retry.'))}
             </p>
           )}
         </>
       ) : (
-        <>
-          <button
-            className="danger"
-            onClick={() => {
-              remove.reset()
-              setConfirming(true)
-            }}
-          >
-            {history ? t('清空学习记录', 'Clear study history')
-              : type === '空间' ? t('删除当前空间', 'Delete current space') : t('删除资料', 'Delete source')}
-          </button>
-          {history && remove.isSuccess && <p aria-live="polite">{t('已删除本空间的学习记录。', 'Study history deleted for this space.')}</p>}
-        </>
+        <button className="danger" onClick={() => {
+          remove.reset()
+          setConfirming(true)
+        }}>{t('删除资料', 'Delete source')}</button>
       )}
     </div>
   )
@@ -157,6 +134,7 @@ export function QuestionEntry({ space, citation, topics }: {
   const { t } = useLanguage()
   const client = useQueryClient()
   const [judgement, setJudgement] = useState(false)
+  const recognized = isQuestionFile(citation.page_text) ? questionPage(citation.page_text) : null
   const [confirmed, setConfirmed] = useState(false)
   const submit = useMutation({
     networkMode: 'always',
@@ -188,6 +166,9 @@ export function QuestionEntry({ space, citation, topics }: {
           submit.mutate(event.currentTarget)
         }}>
           <p>{citation.document} · {locator(t, citation)}</p>
+          {recognized && <p>{recognized.valid
+            ? t('已识别单选题。原题可直接练习，核对后可录入个人题库。','Choice question recognized. You can practice now or verify and save it.')
+            : t('请补全题干、选项和答案后核对。','Complete and check the question, choices and key.')}</p>}
           <fieldset disabled={submit.isPending} onChange={() => {
             setConfirmed(false)
             submit.reset()
@@ -203,12 +184,12 @@ export function QuestionEntry({ space, citation, topics }: {
                 </select>
               </label>
             </div>
-            <label>{t('题干', 'Question')}<textarea name="prompt" rows={2} required maxLength={2048} /></label>
+            <label>{t('题干', 'Question')}<textarea name="prompt" rows={2} required maxLength={2048} defaultValue={recognized?.prompt} /></label>
             <label hidden={judgement}>{t('四个选项（按 A 至 D 的顺序，每行一个）', 'Four choices (A through D, one per line)')}
-              <textarea name="options" rows={4} disabled={judgement} required />
+              <textarea name="options" rows={4} disabled={judgement} required defaultValue={recognized?.options.join('\n')} />
             </label>
             <label>{t('标准答案', 'Answer key')}
-              <select key={String(judgement)} name="answer" defaultValue="" required>
+              <select key={String(judgement)} name="answer" defaultValue={judgement ? '' : recognized?.answer || ''} required>
                 <option value="" disabled>{t('请选择', 'Choose one')}</option>
                 {[...(judgement ? '√×' : 'ABCD')].map(key => <option key={key}>{key}</option>)}
               </select>
@@ -223,7 +204,7 @@ export function QuestionEntry({ space, citation, topics }: {
             <button className="primary" disabled={!confirmed || submit.isPending}>{t('确认录入', 'Save question')}</button>
           </div>
           {submit.isSuccess && <p role="status">{t('已录入个人题库，可继续录题或开始测验。', 'Question saved. Add another or start the quiz.')}</p>}
-          {submit.error && <p role="alert">{explain(t, submit.error.message, t('录入失败，请检查连接后重试。', 'Unable to save. Check your connection and retry.'))}</p>}
+          {submit.error && <p role="alert">{explainMaterialError(t, submit.error.message, t('录入失败，请检查连接后重试。', 'Unable to save. Check your connection and retry.'))}</p>}
         </form>
       )}
     </details>
@@ -355,28 +336,64 @@ function SourceItem({ doc, workbench, open, save, showScan, onRemoved }: {
             </fieldset>
             <button className="primary">{t('保存范围', 'Save scope')}</button>
           </form>
-          {expanded && <Remove type="资料" name={doc.name} path={'/' + space + '/documents/' + doc.id} onRemoved={onRemoved} />}
+          {expanded && <RemoveSource name={doc.name} path={'/' + space + '/documents/' + doc.id} onRemoved={onRemoved} />}
         </>}
       </div>
     </div>
   </div>
 }
 
-export function Materials({ workbench, refresh, open }: {
+function sourceTree(documents: SourceDocument[], item: (doc: SourceDocument) => ReactNode) {
+  type Branch = { children: Map<string, Branch>; documents: SourceDocument[]; count: number }
+  const branch = (): Branch => ({ children: new Map(), documents: [], count: 0 })
+  const root = branch()
+  for (const doc of documents) {
+    let parent = root
+    if (doc.folder) for (const name of doc.folder.split('/')) {
+      if (!parent.children.has(name)) parent.children.set(name, branch())
+      parent = parent.children.get(name)!
+      parent.count++
+    }
+    parent.documents.push(doc)
+  }
+  function render(node: Branch): ReactNode {
+    return <>
+      {[...node.children].map(([name, child]) => (
+        <details className="source-folder" key={name} open>
+          <summary><ChevronDown aria-hidden /><FolderOpen aria-hidden /><span>{name}</span><small>{child.count}</small></summary>
+          <div>{render(child)}</div>
+        </details>
+      ))}
+      {node.documents.map(item)}
+    </>
+  }
+  return render(root)
+}
+
+export function Materials({ workbench, refresh, open, configureRetrieval, openOnMount, openBank }: {
+  openBank?: () => void
+  openOnMount: boolean
   open: OpenSource
+  configureRetrieval: (event: React.MouseEvent<HTMLButtonElement>) => void
   workbench: Workbench
-  refresh: (document?: string, excluded?: number[]) => Promise<void>
+  refresh: (document?: string, excluded?: number[], added?: string) => Promise<void>
 }) {
   const { t } = useLanguage()
   const { id: space, quiz_pending: quizPending } = workbench
   const path = '/' + space + '/documents'
   const documents = useDocuments(space)
-  const [importing, setImporting] = useState(false)
+  const [importing, setImporting] = useState(openOnMount)
   const [pasting, setPasting] = useState(false)
   const [paste, setPaste] = useState({ name: '', text: '' })
   const dialog = useRef<HTMLDialogElement>(null)
+  useLayoutEffect(() => {
+    if (openOnMount) dialog.current!.showModal()
+  }, [openOnMount])
   const picker = useRef<HTMLInputElement>(null)
+  const folderPicker = useRef<HTMLInputElement>(null)
+  const [skipped, setSkipped] = useState(0)
   const [queue, setQueue] = useState<Transfer[]>([])
+  const waiting = queue.filter(item => item.stage === 'waiting').length
   const labels = {
     waiting: t('等待导入', 'Queued'), reading: t('读取', 'Reading'), parsing: t('解析', 'Parsing'),
     extracting: t('提取插图', 'Extracting figures'), chunking: t('切块', 'Chunking'), indexing: t('向量化', 'Indexing'),
@@ -412,10 +429,11 @@ export function Materials({ workbench, refresh, open }: {
     setMessage(undefined)
     setFailure(undefined)
     setResult(undefined)
+    let first: string | undefined
     for (const [index, file] of files.entries()) {
       const attempt = (queue.find(item => item.file === file)?.attempt ?? 0) + 1
       function update(state: TransferState) {
-        setQueue(items => items.map(item => item.file === file ? { file, attempt, ...state } : item))
+        setQueue(items => items.map(item => item.file === file ? { id: item.id, file, attempt, ...state } : item))
       }
       async function progress(stage: IngestionStage) {
         flushSync(() => update({ stage }))
@@ -430,6 +448,7 @@ export function Materials({ workbench, refresh, open }: {
             embedding_consent: consent, link: file })
       } catch (error) {
         if (error instanceof EmbeddingApproval) {
+          if (first) await refresh()
           update({ stage: 'waiting' })
           setApproval({ preview: error.preview, confirm: () => upload(files.slice(index), error.preview),
             cancel: () => {
@@ -444,17 +463,18 @@ export function Materials({ workbench, refresh, open }: {
         continue
       }
       if (doc.scan_pages.length) setScan(doc.id)
-      await refresh()
+      first ??= doc.id
       discard(file)
     }
+    if (first) await refresh(undefined, undefined, first)
     setSaving(false)
   }
 
-  function enqueue(files: FileList | FolderLink[]) {
+  function enqueue(files: FileList | File[] | FolderLink[]) {
     if (busy || !files.length) return
     dialog.current!.close()
     const batch = [...files]
-    setQueue(items => [...items, ...batch.map(file => ({ file, stage: 'waiting' as const, attempt: 0 }))])
+    setQueue(items => [...items, ...batch.map(file => ({ id: crypto.randomUUID(), file, stage: 'waiting' as const, attempt: 0 }))])
     void upload(batch)
   }
 
@@ -494,7 +514,7 @@ export function Materials({ workbench, refresh, open }: {
       }
       if ('excluded_pages' in body && Array.isArray(body.excluded_pages))
         await refresh(suffix.slice(1), body.excluded_pages)
-      else await refresh()
+      else await refresh(undefined, undefined, added?.id)
       setMessage(added ? 'added' : 'saved')
     } catch (error) {
       if (error instanceof EmbeddingApproval) {
@@ -516,6 +536,8 @@ export function Materials({ workbench, refresh, open }: {
 
   const busy = saving || importingMedia || searching || !!approval
   const feedback = <>
+    {skipped > 0 && <p role="status">{t(`已跳过 ${skipped} 个不支持或隐藏的文件。`,
+      `Skipped ${skipped} unsupported or hidden file${skipped === 1 ? '' : 's'}.`)}</p>}
     {approval && (
       <section className="detail wrap-anywhere" aria-label={t('向量服务外发预览', 'Embedding request preview')}>
         <h3>{t('向量服务外发预览', 'Embedding request preview')}</h3>
@@ -533,7 +555,7 @@ export function Materials({ workbench, refresh, open }: {
         )}
     {failure && <p role="alert">
       {failure.action === 'search' ? t('无法检索资料。', 'Search failed. ') : t('尚未保存。', 'Not saved. ')}
-      {explain(t, failure.reason, t('请检查资料和检索设置后重试。', 'Check your sources and retrieval settings, then retry.'))}
+      {explainMaterialError(t, failure.reason, t('请检查资料和检索设置后重试。', 'Check your sources and retrieval settings, then retry.'))}
     </p>}
   </>
 
@@ -546,6 +568,7 @@ export function Materials({ workbench, refresh, open }: {
       <div className="source-tools">
         <button className="om-import" aria-haspopup="dialog" disabled={busy} onClick={() => {
           dialog.current!.showModal()
+          setSkipped(0)
           setImporting(true)
         }}>
           <Plus aria-hidden />{t('导入资料', 'Import materials')}
@@ -563,9 +586,9 @@ export function Materials({ workbench, refresh, open }: {
         </header>
         <fieldset disabled={busy}>
           <div className="om-import-options">
-            <input hidden data-import ref={picker} type="file" multiple
-              accept=".pdf,.docx,.pptx,.xlsx,.md,.epub,.xmind,.mm,.opml,.png,.jpg,.jpeg,.webp"
+            <input hidden data-import ref={picker} type="file" multiple accept={materialAccept}
               onChange={event => {
+                setSkipped(0)
                 enqueue(event.currentTarget.files!)
                 event.currentTarget.value = ''
               }} />
@@ -575,6 +598,24 @@ export function Materials({ workbench, refresh, open }: {
             <button aria-expanded={pasting} onClick={() => setPasting(!pasting)}>
               <Text aria-hidden />{t('粘贴文字', 'Paste text')}
             </button>
+            {!server && !quizPending && <>
+              <input hidden type="file" multiple ref={folderPicker} {...{ webkitdirectory: '' }} onChange={event => {
+                const files = Array.from(event.currentTarget.files!)
+                event.currentTarget.value = ''
+                const valid = files.filter(file => isMaterialPath(file.webkitRelativePath))
+                setSkipped(files.length - valid.length)
+                enqueue(valid)
+              }} />
+              <button onClick={() => folderPicker.current!.click()}>
+                <FolderOpen aria-hidden />{t('选择文件夹', 'Choose folder')}
+              </button>
+              {openBank && <button onClick={() => {
+                dialog.current!.close()
+                openBank()
+              }}>
+                <FolderTree aria-hidden />{t('导入题库文件夹', 'Import bank folder')}
+              </button>}
+            </>}
           </div>
           {pasting ? (
             <form onSubmit={event => {
@@ -594,7 +635,7 @@ export function Materials({ workbench, refresh, open }: {
               <button className="primary">{t('导入文字', 'Import text')}</button>
             </form>
           ) : (
-            <p>{t('或拖放到这里', 'Or drop files here')} · PDF, DOCX, PPTX, XLSX, MD, EPUB, XMind, MM, OPML, PNG, JPG, WebP</p>
+            <p>{t('或拖放到这里', 'Or drop files here')} · {materialFormats.join(', ')}</p>
           )}
           {!quizPending && <MediaImport space={space} approve={setApproval} added={async id => {
             await refresh()
@@ -629,6 +670,9 @@ export function Materials({ workbench, refresh, open }: {
             </label>
             <button disabled={busy}>{t('查原文', 'Search')}</button>
           </form>
+          <button type="button" disabled={busy} onClick={configureRetrieval}>
+            <Layers aria-hidden/>{t('向量数据库', 'Vector database')}
+          </button>
           {result &&
             result.sources === documents.data &&
             (result.hits.length ? (
@@ -664,14 +708,16 @@ export function Materials({ workbench, refresh, open }: {
         : message === 'removed' && t('已删除资料。', 'Source deleted.')}</p>
       {documents.error && <p role="alert">{t('无法读取资料，请刷新重试。', 'Unable to read sources. Refresh to retry.')}</p>}
       <fieldset disabled={busy}>
+        {waiting > 1 && <p>{t(`${waiting} 个文件等待导入`, `${waiting} files queued`)}</p>}
         {queue.map(item => {
           const { file, stage, attempt } = item
+          if (waiting > 1 && stage === 'waiting') return null
           const name = file instanceof File ? fileLabel(file.name) : file.path
           return (
-          <div className="source" key={file instanceof File ? name + file.lastModified + file.size : file.id} data-stage={stage}>
+          <div className="source" key={item.id} data-stage={stage}>
             <strong>{name}</strong>
             {stage === 'failed' ? <>
-              <p role="alert">{t(`第 ${attempt} 次导入失败`, `Import failed (attempt ${attempt})`)} · {explain(t, item.reason,
+              <p role="alert">{t(`第 ${attempt} 次导入失败`, `Import failed (attempt ${attempt})`)} · {explainMaterialError(t, item.reason,
                 server ? diagnostic(item.reason) : t('请检查文件和检索设置。', 'Check the file and your retrieval settings.'))}</p>
               <p>{item.reason === cancelled
                 ? t('重试时可再次核对外发内容。', 'Retry to review what will be sent.')
@@ -687,8 +733,8 @@ export function Materials({ workbench, refresh, open }: {
             </>}
           </div>
         )})}
-        {!documents.error &&
-          documents.data?.map(doc => (
+        {!documents.error && documents.data &&
+          sourceTree(documents.data, doc => (
             <SourceItem key={doc.id} doc={doc} workbench={workbench} open={open} save={save}
               showScan={scan === doc.id} onRemoved={() => {
                 setResult(undefined)

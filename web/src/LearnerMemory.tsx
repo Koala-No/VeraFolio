@@ -33,50 +33,6 @@ function useMemory(id:string, editor:boolean) {
   return {enabled, path, client, ...query}
 }
 
-export function ClearMemory({ space }: { space: Workbench }) {
-  const { t } = useLanguage()
-  const client = useQueryClient()
-  const [scope, setScope] = useState<'space' | 'all'>()
-  const trigger = useRef<HTMLButtonElement>(null)
-  const clear = useMutation({
-    networkMode: 'always', gcTime: 0,
-    mutationFn: (target: 'space' | 'all') =>
-      request(target === 'all' ? '/memory' : '/' + space.id + '/memory', 'DELETE', { confirm: true }),
-    onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: ['memory'] })
-      setScope(undefined)
-    },
-  })
-  useEffect(() => {
-    if (!scope) trigger.current?.focus()
-  }, [scope])
-
-  return <div className="remove">
-    {(['space', 'all'] as const).map(target =>
-      <button key={target} className="danger" hidden={!!scope} onClick={event => {
-        trigger.current = event.currentTarget
-        clear.reset()
-        setScope(target)
-      }}>{target === 'space' ? t('清除此空间记忆', 'Clear space memory') : t('清除全部记忆', 'Clear all memory')}</button>
-    )}
-    {scope && <>
-      <p role="alert">
-        {scope === 'all' ? t('清除所有空间的记忆与档案？','Clear memory and profiles in all spaces?') :
-          t('清除此空间的记忆与档案？','Clear memory and profile in this space?')}
-      </p>
-      <p>{t('本机立即清除，其他设备同步后清除。原始作答、已有备份和 WebDAV/S3 历史文件保留。',
-        'Clears locally now and on other devices after sync. Ledger attempts, existing backups and WebDAV/S3 history remain.')}</p>
-      <div className="flex flex-wrap gap-2">
-        <button autoFocus disabled={clear.isPending} onClick={() => setScope(undefined)}>{t('取消','Cancel')}</button>
-        <button className="danger" disabled={clear.isPending} onClick={() => clear.mutate(scope)}>{t('确认清除','Confirm clear')}</button>
-      </div>
-      {clear.isError && <p role="alert">{t('记忆清除失败，请重试。', 'Could not clear memory. Try again.')}</p>}
-    </>}
-    {clear.isSuccess && <p role="status">{clear.variables === 'all' ? t('全部记忆已清除', 'All memory cleared') :
-      t('此空间记忆已清除', 'Space memory cleared')}</p>}
-  </div>
-}
-
 export function MemoryEditor({space}:{space:Workbench}) {
   const { t, ui } = useLanguage()
   const lesson = lessonText(space.id, ui)

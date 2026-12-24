@@ -91,7 +91,7 @@ test('generated practice uses a whole quantity and ignores fenced code and headi
   await button('生成测验').click()
   const prompts = page.getByRole('region', { name: '学习主区' }).locator('legend')
   await expect(prompts.nth(0)).toContainText(/按原文，「每段最多显示 ____ 个图示」的空格应填「(8|16,384)」吗？/)
-  await expect(prompts.nth(1)).toContainText('按原文，「Each leg measures ____ km」的空格应填「1,250.75」吗？')
+  await expect(prompts.nth(1)).toContainText('按原文，「Each leg measures ____ km」的空格应填「1,250.76」吗？')
   await expect(prompts.nth(2)).toContainText('在讲义或辅导回答中用以下代码块嵌入____')
   await expect(page.getByText('未核验 · 仅供练习')).toHaveCount(3)
   await page.getByLabel('批量作答').fill('√,×,√')
@@ -99,6 +99,7 @@ test('generated practice uses a whole quantity and ignores fenced code and headi
   await expect(page.getByRole('region', { name: '交卷摘要' })).toBeVisible()
   await openPane(page, '学习主区')
   await expect(page.getByText('仅供练习，不计分')).toHaveCount(3)
+  await expect(page.getByText('参考答案 ×', {exact:true})).toHaveCount(2)
   await expect(page.getByText(sentence, { exact: true }).first()).toBeVisible()
 })
 
@@ -128,10 +129,10 @@ test('LocalVault keeps old generated records separate from new questions and tra
     return { old, zh, en, again, prior: events.filter(e => e.entity_id === old).map(e => e.payload.prompt) }
   })
   expect(state.prior).toEqual(['原来的练习题'])
-  expect(state.zh).toEqual(state.again)
+  expect(state.again).toMatchObject({ id:state.zh.id, prompt:state.zh.prompt, previous_attempts:1 })
   expect(new Set([state.old, state.zh.id, state.en.id]).size).toBe(3)
-  expect(state.zh.prompt).toBe('按原文，「Each square measures ____ cm²」的空格应填「3.5」吗？')
-  expect(state.en.prompt).toBe('According to the source, does “3.5” fill the blank in “Each square measures ____ cm²”?')
+  expect(state.zh.prompt).toBe('按原文，「Each square measures ____ cm²」的空格应填「3.6」吗？')
+  expect(state.en.prompt).toBe('According to the source, does “3.6” fill the blank in “Each square measures ____ cm²”?')
 })
 
 test('arithmetic history stays on the original page revision after refresh and archive replay', async ({ page, browser }) => {

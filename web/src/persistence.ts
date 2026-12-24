@@ -81,3 +81,9 @@ export function preferenceKey(key: string) {
   const previous = 'openmind:' + key
   return localStorage.getItem(current) === null && localStorage.getItem(previous) !== null ? previous : current
 }
+
+export function sharedGoal() {
+  if (localStorage.getItem(preferenceKey('shareGoal')) !== 'true') return ''
+  const goal = localStorage.getItem(preferenceKey('goal'))
+  return goal ? goal.trim().slice(0,160) : ''
+}

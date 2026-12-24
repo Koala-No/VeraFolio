@@ -232,29 +232,100 @@ def _xmind(archive):
     return _nodes(root.findall("{*}sheet/{*}topic"))
 
 
+FRONT_MATTER = re.compile(r"^\ufeff?---[ \t]*\r?\n(?=[^\r\n]+:)[\s\S]+?\r?\n(?:---|\.\.\.)[ \t]*(?:\r?\n|$)\s*")
+ANSWER_HEADING = re.compile(
+    r"^(?:#{1,6}[ \t]+(?:参考答案|官方答案|答案|解析|解答|answer(?: key)?|solution)[ \t]*[：:]?[ \t]*\r?$|<details\b|(?:\*\*)?(?:参考答案|答案|解析)(?:\*\*)?[：:])",
+    re.M | re.I,
+)
+
+
+def question_page(text: str) -> tuple[str, list[str], str] | None:
+    header = FRONT_MATTER.match(text)
+    if not header or not re.search(
+        r"""^(?:doc_type:[ \t]*["']?(?:题目|question)["']?[ \t]*\r?$|question_id:[ \t]*\S)""",
+        header[0], re.I | re.M,
+    ):
+        return None
+    body = text[header.end():].replace("\r\n", "\n")
+    contents = ANSWER_HEADING.split(body, maxsplit=1)[0]
+    stem = re.sub(r"^# [^\n]*\n", "", contents)
+    stem = re.sub(r"^#{2,6}[ \t]+(?:题目|题干|question)[ \t]*$", "", stem, flags=re.M | re.I)
+    parts = re.split(r"^#{1,6}[ \t]+(?:选项|备选项|choices|options)[ \t]*$", stem, flags=re.M | re.I)
+    choices: list[str] = []
+    if len(parts) == 2:
+        lines = re.sub(r"^[ \t]*(?:[-*+][ \t]+)?", "", parts[1].strip(), flags=re.M)
+        for line in re.split(r"\n|[ \t]+(?=(?:\*\*)?[B-D](?:\*\*)?[.、．:：)）])", lines):
+            if not line.strip():
+                continue
+            choice = re.match(r"^(?:\*\*)?([A-D])(?:\*\*)?[.、．:：)）](?:\*\*)?\s*(.+)$", line)
+            if not choice or len(choices) >= 4 or choice[1] != "ABCD"[len(choices)]:
+                choices.clear()
+                break
+            choices.append(choice[2].strip())
+    key = re.search(r"^#{1,6}[ \t]+(?:(?:参考|官方)?答案|answer(?: key)?)[：:]?\s*(?:\*\*)?([A-D])(?:\*\*)?[ \t]*$",
+                    body, re.M | re.I)
+    suspended = re.search(
+        r"""^(?:原始校验:[ \t]*["']?待核|待核项:(?![ \t]*(?:\[\]|false|否)[ \t]*\r?$))""",
+        header[0], re.M | re.I,
+    )
+    return parts[0].strip(), choices, key[1].upper() if key and not suspended else ""
+
+
 def _text_pages(content: str, markdown: bool):
+    metadata = FRONT_MATTER.match(content) if markdown else None
+    if metadata and question_page(content) is not None:
+        yield content.strip()
+        return
     start = paragraph = 0
     fence = ""
+    equation = ""
     for boundary in re.finditer(r"\f|\r?\n[ \t]*\r?\n|\Z", content):
         previous, paragraph = paragraph, boundary.end()
         if markdown and boundary[0].endswith("\n"):
+            if metadata and boundary.start() < metadata.end():
+                continue
             lines = content[previous : boundary.start()].split("\n")
             for line in lines:
-                if marker := re.match(r" {0,3}(`{3,}|~{3,})(.*)", line):
+                if equation:
+                    if line.rstrip().endswith(equation):
+                        equation = ""
+                elif not fence and line.strip() in ("$$", r"\["):
+                    equation = "$$" if line.strip() == "$$" else r"\]"
+                elif marker := re.match(r" {0,3}(`{3,}|~{3,})(.*)", line):
                     if not fence:
                         fence = marker[1]
                     elif marker[1].startswith(fence) and not marker[2].strip():
                         fence = ""
-            if fence or all(not line.strip() or MARKDOWN_HEADING.match(line) for line in lines):
+            if fence or equation or all(not line.strip() or MARKDOWN_HEADING.match(line) for line in lines):
                 continue
-        fence = ""
+        fence = equation = ""
         if body := content[start : boundary.start()].strip():
             yield body
         start = paragraph
 
 
+def _plain_text(content: bytes) -> str:
+    if content.startswith((b"\xff\xfe", b"\xfe\xff")):
+        encodings = ("utf-16",)
+    elif content.startswith(b"\xef\xbb\xbf"):
+        encodings = ("utf-8-sig",)
+    else:
+        encodings = ("utf-8", "gb18030")
+    for encoding in encodings:
+        try:
+            text = content.decode(encoding)
+        except UnicodeDecodeError:
+            continue
+        if not text.strip() or re.search(r"[\x00-\x08\x0b\x0e-\x1f\x7f-\x9f]|^%PDF-", text):
+            break
+        return text
+    raise InvalidMaterial("请提供有效的 TXT 纯文本，支持 UTF-8、带 BOM 的 UTF-16 和 GB18030。")
+
+
 def parse(name: str, content: str | bytes) -> list[Unit]:
     extension = PurePath(name).suffix.lower()
+    if isinstance(content, bytes) and extension == ".txt":
+        content = _plain_text(content)
     if isinstance(content, bytes) and extension == ".md":
         try:
             content = content.decode("utf-8-sig")

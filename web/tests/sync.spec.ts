@@ -68,6 +68,7 @@ test('two standalone devices exchange deltas through the real hub, deduplicate f
   await openDataManagement(page)
   await page.getByRole('button',{name:'删除当前空间',exact:true}).click()
   await page.getByRole('button',{name:'永久删除空间'}).click()
+  await page.getByRole('button',{name:'立即执行'}).click()
   await expect(page.getByRole('banner')).toContainText('408')
   await sync(page)
   await sync(peer)

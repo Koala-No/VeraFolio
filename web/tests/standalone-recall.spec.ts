@@ -35,11 +35,11 @@ test('switching the interface preserves the exact recall claim, draft and source
   await chooseStudyMode(page, '直接测')
   const question = page.getByRole('article').getByRole('group').filter({ has: page.getByRole('radio') })
   const legend = question.locator('legend')
-  await expect(legend).toHaveText(/^1\. Study notes · 第 1 页 · 这段原文以「(Record the last|backup date)」结尾吗？$/)
+  await expect(legend).toHaveText('1. Study notes · 第 1 页 · 按原文，「Record the ____ backup date」的空格应填「last」吗？')
   const claim = await legend.innerText()
   const id = await question.getAttribute('id')
-  expect(id).toMatch(/:1:suffix$/)
-  const key = claim.includes('「backup date」') ? '√' : '×'
+  expect(id).toMatch(/:1:recall$/)
+  const key = '√'
   await question.getByRole('radio', { name: key }).check()
   await expect(page.getByRole('navigation', { name: '测验题号' })).toContainText('已保存')
   await english(page)
@@ -48,15 +48,40 @@ test('switching the interface preserves the exact recall claim, draft and source
   await expect(question.getByRole('radio', { name: key })).toBeChecked()
   await expect(page.getByLabel('Batch answers')).toHaveValue(key)
   await button('Submit quiz').click()
-  await expect(page.getByRole('region', { name: 'Submission summary' })).toContainText('Correct 1')
+  await expect(page.getByRole('region', { name: 'Submission summary' })).toContainText('Practice only 1')
   await openPane(page, 'Study')
   const review = page.getByRole('article', { name: 'Study area' })
-  await expect(review).toContainText(claim.slice(3))
+  await expect(review).toContainText(claim.split(' · ').at(-1)!)
   await expect(review).toContainText(source)
-  await expect(review).toContainText('Answer key ' + key)
+  await expect(review).toContainText('Suggested answer ' + key)
 })
 
-test('direct and retest claims use one exact prose passage without fenced diagrams or code', async ({ page }) => {
+test('LocalVault keeps mixed answers across single-page notes and reuses their claims in a scoped quiz', async ({ page }) => {
+  await page.goto('/')
+  const result = await page.evaluate(async () => {
+    const { localRequest } = await import('../src/localVault.ts')
+    const { id } = await localRequest<{id:string}>('', 'POST', {subject:'系统',chapter:'缓冲区'})
+    const path = '/' + id
+    for (const n of [2,3,4,5]) {
+      await localRequest(path+'/documents','POST',{name:n+'.txt',text:`缓冲区能容纳 ${n} 个元素。`})
+    }
+    async function answers(action: import('../src/api').Action) {
+      const {draft} = await localRequest<Workbench>(path,'PATCH',action)
+      const {feedback} = await localRequest<BatchResult>(path+'/submissions','POST',{
+        ...draft, sheet:'√,√,√,√', confirm_submission:true,
+      })
+      return feedback.map(item=>item!.answer)
+    }
+    return [
+      await answers({study_mode:'direct_test'}),
+      await answers({generate_quiz:{chapters:['缓冲区'],topics:['缓冲区'],count:4,output_language:'zh-CN'}}),
+    ]
+  })
+  expect(result[0]).toEqual(['×','×','√','√'])
+  expect(result[1]).toEqual(result[0])
+})
+
+test('source practice uses exact prose without code and does not become mastery evidence', async ({ page }) => {
   await page.goto('/')
   const passage = 'Record the last backup date.'
   const first = '# Recovery\n~~~html\n<style>p { color: red }</style>\n~~~\n' + passage
@@ -78,25 +103,21 @@ test('direct and retest claims use one exact prose passage without fenced diagra
     const grade = await localRequest<BatchResult>(root + '/submissions', 'POST', {
       ...draft, sheet: questions.map(() => '√').join(','), confirm_submission: true,
     })
-    const card = (await change({ practice: grade.attempts[0].topic, round_token: draft!.batch_token })).practice!
-    const retest = (await change({ practice_token: card.batch_token, response: '√' })).practice!
-    return { questions, direct: grade.feedback[0], retest }
+    return { questions, direct: grade.feedback[0], summary: grade.summary }
   }, body)
   expect(result.questions.map(q => q.id)).toEqual([
-    expect.stringMatching(/:1:suffix$/), expect.stringMatching(/:5:suffix$/), expect.stringMatching(/:8:suffix$/),
-    expect.stringMatching(/:9:suffix$/),
+    expect.stringMatching(/:1:recall$/), expect.stringMatching(/:5:recall$/), expect.stringMatching(/:8:recall$/),
+    expect.stringMatching(/:9:recall$/),
   ])
-  expect(result.questions[2].prompt).toMatch(/正文片段以「(Keep a|second copy)」结尾吗？$/)
-  expect(result.questions[3].prompt).toMatch(/正文片段以「(在讲义或辅导回答中用以下代码块嵌入图示|原文与外发预览仍保留源码)」结尾吗？$/)
-  const prompt = result.questions[0].prompt
-  expect(prompt).toMatch(/正文片段以「(Record the last|backup date)」结尾吗？$/)
-  expect(result.retest.prompt).toMatch(/正文片段以「(Record the last|backup date)」开头吗？$/)
-  expect(result.direct?.correct).toBe(prompt.includes('「backup date」'))
-  expect(result.retest.feedback?.correct).toBe(result.retest.prompt.includes('「Record the last」'))
-  for (const grade of [result.direct, result.retest.feedback]) {
-    expect(grade?.citation).toMatchObject({ page: 1, page_text: first, passage })
-    expect(grade?.explanation).toBe(passage)
-  }
+  expect(result.questions[2].prompt).toContain('Keep a ____')
+  expect(result.questions[3].prompt).toContain('在讲义或辅导回答中用以下代码块嵌入____')
+  expect(result.questions[0].prompt).toContain('Record the ____ backup date')
+  expect(result.direct?.correct).toBeNull()
+  expect(result.direct?.citation).toMatchObject({ page: 1, page_text: first, passage })
+  expect(result.direct?.explanation).toBe(passage)
+  expect(result.summary.counts).toEqual({unverified:4})
+  expect(result.summary.queue).toEqual([])
+  expect(Object.values(result.summary.mastery).every(state => state === 'unverified')).toBe(true)
 })
 
 test('custom quizzes and summaries skip raw markup without moving citations', async ({ page }) => {
@@ -165,23 +186,16 @@ test('source practice leaves diagram-only pages readable and asks for a complete
   await expect(article).toContainText('Record the last backup date.')
 })
 
-test('a repeated or single word has a checkable count and punctuation is skipped', async ({ page }) => {
+test('a repeated or single word stays readable without manufacturing a counting question', async ({ page }) => {
   await page.goto('/')
-  const { claims, results } = await page.evaluate(async () => {
+  const { reading_only, cards } = await page.evaluate(async () => {
     const path = '/src/localVault.ts'
     const { localRequest } = await import(path) as typeof import('../src/localVault')
     const { id } = await localRequest<Space>('', 'POST', { subject: 'Sound', chapter: 'Notes' })
     const root = '/' + id
-    await localRequest(root + '/documents', 'POST', { name: 'Speech', text: 'Echo.\n\n!!!，……\n\ngo go go.' })
-    const { questions, draft } = await localRequest<Workbench>(root, 'PATCH', { study_mode: 'direct_test' })
-    const result = await localRequest<BatchResult>(root + '/submissions', 'POST', {
-      ...draft, sheet: questions.map(() => '√').join(','), confirm_submission: true,
-    })
-    return { claims: questions.map(q => q.prompt), results: result.feedback.map(f => f!.correct) }
+    await localRequest(root + '/documents', 'POST', { name: 'Speech', text: 'Echo.\n\n!!!，……\n\ngo go go.\n\n死死死死' })
+    return localRequest<Workbench>(root, 'GET')
   })
-  expect(claims).toEqual([
-    expect.stringMatching(/^Speech · 第 1 页 · 「Echo」在这段原文中出现了 [12] 次吗？$/),
-    expect.stringMatching(/^Speech · 第 3 页 · 「go」在这段原文中出现了 [34] 次吗？$/),
-  ])
-  expect(results).toEqual([claims[0].includes(' 1 次'), claims[1].includes(' 3 次')])
+  expect(cards).toHaveLength(4)
+  expect(reading_only).toBe(true)
 })

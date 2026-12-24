@@ -1,6 +1,7 @@
 import { unzipSync, type Unzipped } from 'fflate'
 import { digest } from './syncVault'
 import { textUnits } from './markdown'
+import { studyText } from './textFile'
 
 type Stage = (name: 'parsing' | 'extracting') => Promise<void>
 type Figure = { hash: string; data_url: string }
@@ -374,10 +375,8 @@ export async function parseDocument(file: File, stage: Stage) {
   const extension = file.name.split('.').at(-1)!.toLowerCase()
   const topics: string[] = []
   let units: Unit[] = []
-  if (extension === 'md') {
-    const text = utf8.decode(data)
-    if (!text.trim() || text.includes('\0')) throw new Error('请提供含有正文的 UTF-8 文本。')
-    units = textUnits(text, file.name)
+  if (extension === 'md' || extension === 'txt') {
+    units = textUnits(studyText(data, file.name), file.name)
     await stage('extracting')
   } else if (['xmind', 'mm', 'opml'].includes(extension)) {
     units.push(...mindmap(data, extension))

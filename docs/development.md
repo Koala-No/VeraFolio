@@ -2,9 +2,15 @@
 
 [项目首页](../README.md) · [本地运行 Web 版](../README.md#web) · [版本与下载](releases/README.md)
 
-Web、Windows、Linux 和 Android 共用 React 19 与 Vite 前端。桌面客户端和 Android 应用由 Tauri v2 打包。独立模式使用本机 SQLite，自托管服务使用 PostgreSQL 17。
+Web、Windows、Linux、Android、macOS 和 iOS 共用 React 19 与 Vite 前端。桌面和移动客户端由 Tauri v2 打包。独立模式使用本机 SQLite，自托管服务使用 PostgreSQL 17。
 
 [自托管](#hub) · [模型与验算](#models) · [学科包](#packs) · [客户端打包](#build) · [增量测试](#tests)
+
+## 学习资料格式
+
+从「导入资料」选择文件，或将文件拖到资料区。独立模式与自托管服务都支持 PDF、DOCX、PPTX、XLSX、TXT、Markdown、EPUB、XMind、MM、OPML、PNG、JPEG 和 WebP。
+
+TXT 可使用 UTF-8、带 BOM 的 UTF-16 或 GB18030，空行和换页符会分隔资料页。关联本地文件夹时也会读取 TXT。Markdown 请保存为 UTF-8。
 
 <a id="hub"></a>
 ## 运行可选的 FastAPI 服务端
@@ -36,7 +42,7 @@ uv run --locked python -m verafolio
 | 嵌入模型 | `VERAFOLIO_EMBEDDING_BASE_URL`、`VERAFOLIO_EMBEDDING_MODEL`、`VERAFOLIO_EMBEDDING_API_KEY` |
 | Qdrant | `VERAFOLIO_QDRANT_BASE_URL` 和可选的 `VERAFOLIO_QDRANT_API_KEY`。保留旧端点访问权限直至旧索引清理完成。 |
 
-在「AI 解析与图解」打开代码执行轨迹图。离线支持逐行 Python 赋值、整数数组和 `Node(值)`。服务端通过禁用网络的 Docker 沙箱运行 Python 或编译带 `main` 的 C/C++ 程序。原生程序从标准输入读取空格分隔的整数，建议每行只写一条语句，便于观察栈帧、数组和指针。
+在「AI 解析与图解」打开[代码执行轨迹图](setup.md#sandbox)。逐步模拟器在客户端解析受限 Python 和 C/C++，内置 MicroPython 用独立 Web Worker 运行打包的 WASM 解释器。服务端通过禁用网络的 Docker 沙箱运行 Python 或编译带 `main` 的 C/C++ 程序。原生程序从标准输入读取空格分隔的整数，建议每行只写一条语句，便于观察栈帧、数组和指针。
 
 在仓库根目录构建沙箱。
 
@@ -50,12 +56,13 @@ docker build -t verafolio-verifier:2 verifier
 参考[学科包目录](../web/src/packs/)。在新目录的 `pack.json` 中声明课程、约定和练习视图，在技能子目录中编写 `SKILL.md`，并将子目录名列入 `skills`。重新构建前端后即可在「记忆与技能」选用。只需调整辅导方法时，在空间中点「添加 SKILL.md」即可。
 
 <a id="build"></a>
-## 构建桌面与 Android 客户端
+## 构建桌面与移动客户端
 
 先按[Web 版](../README.md#web)的步骤安装前端依赖，再按 [Tauri 前置条件](https://v2.tauri.app/start/prerequisites/) 准备目标平台的工具链。
 
 - Windows x64 需要 MSVC、Windows SDK、WebView2 和 Rust MSVC。构建后可在 `web/src-tauri/target/release/` 找到 `verafolio.exe`，在 `bundle/msi/` 和 `bundle/nsis/` 找到安装包。
 - Linux amd64 版使用 Ubuntu 26.04 构建，需要 Rust、WebKitGTK 4.1 和 Tauri 的 Linux 构建依赖。安装包在 `web/src-tauri/target/release/bundle/deb/`。
+- macOS Universal 和 iOS 需要 Mac 及完整 Xcode。见 [Apple 构建与分发](apple.md)，分别生成验证包、签名 DMG 或 App Store Connect 用 IPA。
 - Android arm64 需要 JDK、Android SDK Platform 36、Build-Tools 36.0.0、NDK 与目标架构 Rust 工具链。配置 `JAVA_HOME`、`ANDROID_HOME`、`NDK_HOME`。构建产物在 `web/src-tauri/gen/android/app/build/outputs/apk/` 下，未签名 APK 需[对齐和签名](https://developer.android.com/studio/publish/app-signing)后安装。
 
 在仓库根目录选择对应平台的命令。
@@ -73,6 +80,8 @@ pnpm --dir web tauri android build --apk --target aarch64
 
 <a id="release"></a>
 ## 发布能被应用识别的更新
+
+macOS 只接受通过开发者签名、公证和系统评估的 `VeraFolio_<版本>_universal.dmg`。iOS 用户从 App Store 或 TestFlight 更新，不将 IPA、模拟器包或未签名 DMG 放到更新目录。
 
 知隅联网时会在最近 30 条 GitHub Releases 里找版本更高、带有本平台安装包的正式版。标签使用 `v主版本.次版本.补丁号`。题库、草稿和预发布版不触发更新。原生客户端先验证更新清单的签名，点击下载后再核对文件内容。网页端优先启用同源站点上通过离线资源校验的新版本。
 

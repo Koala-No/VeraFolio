@@ -65,6 +65,7 @@
         ]
       },
       "retest": {
+        "paired": 0,
         "total": 3,
         "passed": 0,
         "not_started": 3,
@@ -150,6 +151,7 @@
       "disputed": [
         ["a","q3"]
       ],
+      "paired_topics": ["learn","fixed","learn"],
       "suspended": ["suspended"],
       "missing": ["missing"],
       "answer_keys": [
@@ -185,9 +187,9 @@
         "setaside": "unverified",
         "fixed": "verified_once",
         "draft": "unverified",
-        "redo": "needs_verification"
+        "redo": "verified_once"
       },
-      "queue": ["missing","assist","redo"],
+      "queue": ["missing","assist"],
       "skipped": ["setaside"],
       "mistakes": {"q1":"a","q2":"a","c":"c"},
       "evidence": {
@@ -219,6 +221,21 @@
             "round_token": "a"
           }
         ],
+        "redo": [
+          {
+            "choice": "A",
+            "confidence": "confident",
+            "batch_token": "a",
+            "question_id": "q8",
+            "topic": "redo",
+            "correct": true,
+            "verification_status": "curated",
+            "variant": false,
+            "hints_used": 0,
+            "solution_viewed": false,
+            "round_token": null
+          }
+        ],
         "fixed": [
           {
             "choice": "A",
@@ -236,6 +253,7 @@
         ]
       },
       "retest": {
+        "paired": 1,
         "total": 3,
         "passed": 1,
         "not_started": 0,
@@ -351,6 +369,7 @@
       "mistakes": {"v0":"v0","v3":"v3"},
       "evidence": {},
       "retest": {
+        "paired": 0,
         "total": 4,
         "passed": 0,
         "not_started": 1,

@@ -54,6 +54,24 @@ test('practice and older records without a sheet count a question only once per 
   assert.deepEqual(project(union)!.attempts.map(a => a.id), ['a0','a1','next'])
 })
 
+test('offline drills count distinct submissions after the last clear, even when devices reuse an ordinal', () => {
+  const id = 'a'.repeat(64)
+  const submit = (time:number, answer:string, attempt?:number):SyncEnvelope => ({
+    ...events[0], event_id:crypto.randomUUID(), entity_kind:'drills', entity_id:id, hlc:[time,0],
+    payload:{id, answer, marked:[], seconds:0, ...attempt && {attempt}},
+  })
+  const first = submit(101,'A'), second = submit(102,'B',2), third = submit(103,'C',3)
+  const peer = {...submit(104,'B',2), device_id:events[6].device_id}
+  const history = [events[0],first,second,third,peer,peer,first]
+  const merged = project(mergeSync([...history].reverse()))!
+  assert.deepEqual(merged.drills,[{...peer.payload,attempt:4}])
+  assert.equal(peer.payload.attempt,2)
+  const clear:SyncEnvelope = {...submit(105,'D'), op:'delete', payload:{}}
+  assert.deepEqual(project(mergeSync([...history,clear]))!.drills,[])
+  const next = submit(106,'A',1)
+  assert.deepEqual(project(mergeSync([next,...history,clear,next]))!.drills,[next.payload])
+})
+
 test('offline study merges by HLC and device, preserving all attempts and the disputed batch', () => {
   const a = events.slice(0, 6), b = events.slice(6)
   const union = mergeSync([...a, ...b])

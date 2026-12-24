@@ -27,7 +27,8 @@
   align-content: start;
   gap: 6px 12px;
   padding: 20px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--card-edge);
+  box-shadow: var(--card-shadow);
   border-radius: var(--radius-card);
   background: var(--bg-sidebar);
   text-align: left;

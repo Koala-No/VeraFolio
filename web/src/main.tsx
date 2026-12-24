@@ -4,7 +4,7 @@ import { MediaStudy } from './MediaStudy'
 import { ExecutionTraceDiagram } from './ExecutionTraceDiagram'
 import { InkLayer } from './Ink'
 import { onlineManager, QueryClient, QueryClientProvider, useIsMutating, useMutation, useQuery } from '@tanstack/react-query'
-import { createRootRoute, createRoute, createRouter, RouterProvider, useLocation } from '@tanstack/react-router'
+import { createRootRoute, createRoute, createRouter, Link, RouterProvider, useLocation } from '@tanstack/react-router'
 import {
   ArrowLeft,
   ArrowRight,
@@ -31,6 +31,7 @@ import {
   Zap,
 } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import { AccessDenied, request, type Action, type Citation, type Space, type Workbench } from './api'
 import { useSyncBadge } from './syncStatus'
@@ -55,7 +56,9 @@ import { KnowledgeFrontier } from './ResearchPanel'
 import { useSourceUpdates } from './LinkedSources'
 import { Materials, QuestionEntry } from './Materials'
 import { ReaderDisplayControls, ReaderPage } from './ReaderDisplay'
-import { CitedPage, Figures, locator, Reading, readingTitle, SourceReview } from './Reading'
+import { CitedPage, Figures, locator, QuestionReference, Reading, readingTitle, SourceReview } from './Reading'
+import { ReadingNeighbors, ScopeDropdown } from './ReadingNavigation'
+import { isQuestionFile } from './markdown'
 import { Selectable } from './Selection'
 import { Planner } from './Planner'
 import { Flashcards } from './Flashcards'
@@ -83,6 +86,7 @@ const route = createRoute({
   getParentRoute: () => root,
   path: '/',
   validateSearch: (search: Record<string, unknown>) => ({
+    shelf: search.shelf === 'learn' || search.shelf === 'sources' ? search.shelf : undefined,
     source: typeof search.source === 'string' && /^[\w-]+\/pages\/[1-9]\d*$/.test(search.source) ? search.source : undefined,
     space: typeof search.space === 'string' ? search.space : undefined,
   }),
@@ -92,7 +96,7 @@ const router = createRouter({ routeTree: root.addChildren([route]) })
 
 type StudyTask = 'study-tools' | 'study-summary' | 'flashcards' | 'custom-quiz' | 'study-plan'
 declare module '@tanstack/react-router' {
-  interface HistoryState { studyTask?: StudyTask }
+  interface HistoryState { studyTask?: StudyTask; importSources?: boolean; settingsPage?: string }
 }
 
 const rightTabs = [
@@ -206,9 +210,17 @@ function ScopeEditor({
 
 const createSpaceKey = ['create-space']
 
-function SpaceCreateForm({ onCancel }: { onCancel?: () => void }) {
+function SpaceCreateForm({ onCancel, initialPack = '', importSources = false }: {
+  onCancel?: () => void; initialPack?: string; importSources?: boolean
+}) {
   const { t } = useLanguage()
   const navigate = route.useNavigate()
+  const [pack, setPack] = useState(initialPack)
+  const [subject, setSubject] = useState<string>()
+  const [chapter, setChapter] = useState<string>()
+  const selected = packs.get(pack)
+  const first = selected?.courses[0]
+  const defaultChapter = first ? t(...first.title) : t('第一章', 'Chapter 1')
   const create = useMutation({
     mutationKey: createSpaceKey,
     networkMode: 'always',
@@ -227,21 +239,31 @@ function SpaceCreateForm({ onCancel }: { onCancel?: () => void }) {
       onSubmit={(e) => {
         e.preventDefault()
         if (client.isMutating({ mutationKey: createSpaceKey })) return
-        create.mutate(new FormData(e.currentTarget), {
+        const data = new FormData(e.currentTarget)
+        if (data.get('chapter') === '') data.set('chapter', defaultChapter)
+        create.mutate(data, {
           // A late reply must not redirect someone who has left this space.
-          onSuccess: (space) => void navigate({ search: { space: space.id } }),
+          onSuccess: (space) => void navigate({ search: { space: space.id }, state: { importSources } }),
         })
       }}
     >
       <label>
         {t('学科名称', 'Subject')}
-        <input name="subject" required maxLength={32} pattern=".*\S.*" />
+        <input name="subject" required maxLength={32} pattern=".*\S.*" value={subject ?? (selected ? t(...selected.name) : '')}
+          onChange={e => setSubject(e.target.value)} />
       </label>
       <label>
         {t('当前章节', 'Current chapter')}
-        <input name="chapter" required maxLength={80} pattern=".*\S.*" />
+        <input name="chapter" maxLength={80} pattern=".*\S.*" value={chapter ?? defaultChapter} placeholder={defaultChapter}
+          onChange={e => setChapter(e.target.value)} />
       </label>
-      <PackPicker />
+      <PackPicker value={pack} change={setPack}/>
+      {first && <div role="group" aria-label={t('推荐章节', 'Suggested chapters')} className="flex flex-wrap gap-1">
+        {selected!.courses.map(course => <button key={course.id} type="button" onClick={() => setChapter(t(...course.title))}>
+          {t(...course.title)}
+        </button>)}
+      </div>}
+      {importSources && <p>{t('创建后将打开资料导入窗口。', 'The import dialog opens after creation.')}</p>}
       <div className="flex flex-wrap gap-2">
         {onCancel && (
           <button type="button" disabled={create.isPending} onClick={onCancel}>
@@ -301,7 +323,8 @@ function Chapter({
       void navigate({ search: { space: space.id }, replace: true })
   }, [initialSource, review?.path, space.id, navigate])
   const task = useLocation({ select: location => location.state.studyTask })
-  const [reviewQueue, setReviewQueue] = useState<string[]>([])
+  const [reviewQueue, setReviewQueue] = useState<string[] | undefined>(task === 'study-plan' ? undefined : [])
+  const importSources = useLocation({ select: location => location.state.importSources === true })
   function openTask(studyTask: StudyTask) {
     if (task === studyTask) return jumpToCenter(studyTask)
     void navigate({ search: true, state: { studyTask }, replace: !!task, resetScroll: false })
@@ -309,7 +332,7 @@ function Chapter({
   function closeTask() {
     if (router.state.location.state.studyTask === task) router.history.back()
   }
-  async function refreshWorkspace(change: 'history' | 'materials', document?: string, excluded?: number[]) {
+  async function refreshWorkspace(change: 'history' | 'materials', document?: string, excluded?: number[], added?: string) {
     // A failed refetch keeps React Query's previous data, including withdrawn passages.
     if (task === 'study-plan') closeTask()
     setSourceRefresh('pending')
@@ -332,6 +355,15 @@ function Chapter({
       if (quiz && refreshed)
         await retainQuestions(space.id, quiz.batch_token, refreshed.paused_quiz).catch(() => {})
       setSourceRefresh(undefined)
+      resetStudy()
+      if (added && refreshed && !refreshed.quiz_pending && !refreshed.sprint) {
+        const first = refreshed.cards.findIndex(card => card.citation?.document_id === added)
+        if (first >= 0) {
+          setReadingChapter(true)
+          if (first !== refreshed.position) mutate({ position: first })
+          jumpToCenter('om-pane-center')
+        }
+      }
     } catch {
       setSourceRefresh(change)
     }
@@ -358,6 +390,8 @@ function Chapter({
   const allowTasks = showSources && !sourceRefresh && !space.quiz_pending
   const toolsTitle = t('学习工具', 'Study tools')
   const [readingChapter, setReadingChapter] = useState(false)
+  const [bankPicker, setBankPicker] = useState<HTMLInputElement | null>(null)
+  const [continuous, setContinuous] = useState(false)
   const hasPack = !!space.domain.pack && allowTasks && !result && !space.practice && !showPracticeQueue
   const showPack = hasPack && !review && !readingChapter
   const available = {
@@ -365,7 +399,7 @@ function Chapter({
     'study-summary': allowTasks && showReading,
     'custom-quiz': allowTasks && space.material_space && Object.keys(space.quiz_topics).length > 0,
     flashcards: allowTasks,
-    'study-plan': allowTasks && !server && !space.practice,
+    'study-plan': allowTasks && !space.practice,
   }
   const taskOpen = !!task && available[task]
 
@@ -373,8 +407,12 @@ function Chapter({
   const [rightCollapsed, setRightCollapsed] = useState(false)
   const [activeTopPanel, setActiveTopPanel] = useState<'actions' | 'scope' | 'create' | 'sprint' | null>(null)
   const moreActions = useRef<HTMLButtonElement>(null)
+  const scopeButton = useRef<HTMLButtonElement>(null)
   const [rightTab, setRightTab] = useState<RightTab>(defaultTab)
-  const [mobilePane, setMobilePane] = useState<MobilePane>('center')
+  const [mobilePane, setMobilePane] = useState<MobilePane>(importSources && allowTasks ? 'left' : 'center')
+  useEffect(() => {
+    if (importSources) void navigate({ search: true, state: {}, replace: true, resetScroll: false })
+  }, [importSources, navigate])
   const [progressHost, setProgressHost] = useState<HTMLDivElement | null>(null)
   const [sheetHost, setSheetHost] = useState<HTMLDivElement | null>(null)
   const [previewHost, setPreviewHost] = useState<HTMLDivElement | null>(null)
@@ -444,7 +482,9 @@ function Chapter({
     } else {
       const target = document.getElementById(scrollTarget)
       target?.focus({ preventScroll: true })
-      target?.scrollIntoView({ block: 'start' })
+      if (target && pane.contains(target)) {
+        pane.scrollTop += target.getBoundingClientRect().top - pane.getBoundingClientRect().top - 12
+      }
     }
     setScrollTarget(null)
   }, [scrollTarget, mobilePane, isDesktop, task, leftCollapsed])
@@ -481,7 +521,7 @@ function Chapter({
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [isDesktop, settingsOpen])
 
-  const { mutate, isPending, error: studyError, variables } = useMutation({
+  const { mutate, isPending, error: studyError, variables, reset: resetStudy } = useMutation({
     mutationKey: ['study', space.id],
     networkMode: 'always',
     onMutate: async (action: Action) => {
@@ -506,7 +546,8 @@ function Chapter({
       return updated
     },
     onSuccess: (_, action) => {
-      if (task) jumpToCenter('om-pane-center')
+      if ('position' in action && space.material_space) jumpToCenter('om-current-reading')
+      else if (task) jumpToCenter('om-pane-center')
       if ('start_sprint' in action || 'end_sprint' in action || 'study_mode' in action) {
         setActiveTopPanel(null)
         if (!isDesktop && !task && !space.draft) setScrollTarget('om-pane-center')
@@ -520,6 +561,26 @@ function Chapter({
   const quizError = studyError && 'generate_quiz' in variables ? studyError : null
   const error = quizError ? null : studyError
   const sources = cards.map(({ citation }) => [citation?.document_id, citation?.page])
+  const files = new Map<string, number[]>()
+  if (space.material_space && allowTasks) cards.forEach(({ citation }, index) => {
+    if (!citation?.document_id) return
+    const indices = files.get(citation.document_id)
+    if (indices) indices.push(index)
+    else files.set(citation.document_id, [index])
+  })
+  const sections = card?.citation?.document_id ? files.get(card.citation.document_id) : undefined
+  const readable = sections && sections.length > 1 && !isQuestionFile(card!.citation!.page_text)
+  const expanded = readable && continuous
+  const section = readable ? sections.indexOf(position) : -1
+  const readingNavigation = {
+    cards, pending: isPending,
+    select(index: number) {
+      setActiveTopPanel(null)
+      if (index === position && showReading && !showPack) return jumpToCenter('om-current-reading')
+      setMobilePane('center')
+      mutate({ position: index })
+    },
+  }
   const prefill = useRef<(text: string) => void>(null)
   const showTutor = showReading && !space.quiz_pending
   const coverageEntries = Object.entries(space.coverage)
@@ -559,6 +620,8 @@ function Chapter({
     queryKey: ['unit', review?.path], queryFn: () => request<Citation>(review!.path),
     enabled: !!review && typeof review.quiz === 'boolean' && showSources && !space.quiz_pending, gcTime: 0,
   })
+  const reviewed = review && !review.quiz && source.data?.document_id ? files.get(source.data.document_id) : undefined
+  const reviewedIndex = reviewed?.find(index => cards[index].citation!.page === source.data!.page)
   const citation = review && !review.quiz && showSources && !source.error ? source.data :
     (showReading && !showPack) || (space.material_space && space.sprint && !space.practice) ? card?.citation : null
   const diagram = showReading && !showPack && card?.diagram_type === 'circular_queue' ? space.diagram : null
@@ -810,7 +873,7 @@ function Chapter({
         {taskOpen && task === 'study-tools' && (
           <section className="study-task" id="study-tools" aria-label={toolsTitle} tabIndex={-1}>
             <header>
-              <button aria-label={t('返回学习', 'Back to study')} onClick={closeTask}><ArrowLeft aria-hidden /></button>
+              <button onClick={closeTask}><ArrowLeft aria-hidden />{t('返回学习', 'Back to study')}</button>
               <h1>{toolsTitle}</h1>
             </header>
             <div className="study-tools-grid">
@@ -822,7 +885,8 @@ function Chapter({
                 ['flashcards', Layers, t('生成闪卡', 'Create flashcards'),
                   t('编辑问答卡和填空卡，导出到 Anki。', 'Edit prompts and answers, then export to Anki.')],
                 ['study-plan', CalendarCheck, t('错题本与计划', 'Mistakes and plan'),
-                  t('重练错题，在看板和日历里安排复习。', 'Retry mistakes and plan reviews on a board or calendar.')],
+                  server ? t('按日期复习，查看重做记录。', 'Review due questions and see retry history.')
+                    : t('重练错题，在看板和日历里安排复习。', 'Retry mistakes and plan reviews on a board or calendar.')],
               ] as const).map(([id, Icon, name, hint]) => available[id] && (
                 <button key={id} aria-labelledby={id + '-name'} aria-describedby={id + '-hint'} onClick={() => openTask(id)}>
                   <Icon aria-hidden />
@@ -849,7 +913,7 @@ function Chapter({
         <div className="contents" hidden={taskOpen}>
         {!server && !sourceRefresh && !space.practice && <Brief space={space} />}
         {hasPack && <div className="contents" hidden={!!review}>
-          <DomainPack key={space.id + space.domain.pack} space={space}
+          <DomainPack key={space.id + space.domain.pack} space={space} ref={setBankPicker}
             reading={readingChapter} onRead={setReadingChapter} />
         </div>}
         <div className="contents" hidden={showPack}>
@@ -872,9 +936,17 @@ function Chapter({
         {sourceRefresh && !space.practice ? null : review && showSources ? (
           review.quiz === 'media' ? <MediaStudy key={review.path} path={review.path} close={()=>setReview(undefined)} /> :
           review.quiz === 'visual' ? <VisualPractice key={review.path} space={space.id} path={review.path} close={() => setReview(undefined)} /> :
-          <SourceReview sourceNote={sourceNote} key={review.path + review.quiz} source={source} quiz={review.quiz}
-            close={() => setReview(undefined)}
-            renderMarkdown={unit => <WidgetText space={space} text={unit.page_text} citation={unit} field="source" />} />
+          <>
+            {reviewed && reviewed.length > 1 && reviewedIndex !== undefined && !isQuestionFile(source.data!.page_text) && (
+              <button type="button" className="self-start" disabled={isPending} onClick={() => {
+                setContinuous(true)
+                readingNavigation.select(reviewedIndex)
+              }}><BookOpen aria-hidden/>{t('连续阅读', 'Continuous reading')}</button>
+            )}
+            <SourceReview sourceNote={sourceNote} key={review.path + review.quiz} source={source} quiz={review.quiz}
+              close={() => setReview(undefined)}
+              renderMarkdown={(unit,body) => <WidgetText space={space} text={body} citation={unit} field="source" />} />
+          </>
         ) : result ? (
           <ResultsReview space={space} result={result} pending={isPending} study={mutate} />
         ) : space.practice || showPracticeQueue ? (
@@ -910,7 +982,8 @@ function Chapter({
             </article>
           )
         ) : space.draft ? null : (
-          <article className="om-card" aria-label={t('学习区', 'Study area')}>
+          <article className="om-card" aria-label={t('学习区', 'Study area')}
+            id={readable ? undefined : 'om-current-reading'} tabIndex={-1}>
             {space.conflict && <Conventions conflict={space.conflict} pending={isPending} study={mutate} />}
             {!card && !questions.length && (
               <div className="om-empty-chapter">
@@ -932,6 +1005,17 @@ function Chapter({
             )}
             {card && (
               <>
+                {expanded && <ReadingNeighbors key={'before-' + card.topic} {...readingNavigation}
+                  before indices={sections.slice(0, section)}/>}
+                {readable && <div id="om-current-reading" tabIndex={-1} className="om-reading-switch">
+                  <span>{card.citation!.document} · {t(`第 ${section + 1} / ${sections.length} 段`, `Section ${section + 1} of ${sections.length}`)}
+                    {expanded && <strong>{t('当前追问和批注位置', 'Active for questions and notes')}</strong>}
+                  </span>
+                  <button type="button" aria-pressed={continuous} onClick={() => {
+                    setContinuous(!continuous)
+                    setScrollTarget('om-current-reading')
+                  }}><BookOpen aria-hidden/>{t('连续阅读', 'Continuous reading')}</button>
+                </div>}
                 <InkLayer heading={<><h1 aria-live="polite">{space.material_space && card.citation && !space.quiz_pending
                   ? readingTitle(t, card.citation) : lesson(card.title)}</h1><ReaderDisplayControls /></>}
                   citation={space.quiz_pending ? undefined : card.citation}>
@@ -939,6 +1023,7 @@ function Chapter({
                     citation={space.quiz_pending ? undefined : card.citation} field={space.material_space ? 'source' : 'body'} />
                 </InkLayer>
                 {card.citation && !space.quiz_pending && <Figures citation={card.citation} />}
+                {card.citation && !space.quiz_pending && <QuestionReference citation={card.citation} />}
                 {card.comparison ? (
                   <table className="comparison">
                     <caption>{lesson(card.formula)}</caption>
@@ -972,6 +1057,11 @@ function Chapter({
                     </Selectable>
                   )
                 )}
+                {expanded && <ReadingNeighbors key={'after-' + card.topic} {...readingNavigation}
+                  indices={sections.slice(section + 1)}/>}
+                {expanded && <button type="button" className="om-return-to-section" onClick={() => jumpToCenter('om-current-reading')}>
+                  <ChevronUp aria-hidden/>{t('回到当前段', 'Return to active section')} · {readingTitle(t, card.citation!)}
+                </button>}
                 {card.citation && (
                   <Reading
                     key={card.topic + '-' + space.conflict?.active}
@@ -1022,7 +1112,7 @@ function Chapter({
                   </button>
                   <div className="om-reading-progress">
                     <progress aria-label={t('阅读进度', 'Reading progress')} max={cards.length} value={position + 1} />
-                    <span>{t(`第 ${position + 1} / ${cards.length} 张`, `Card ${position + 1} of ${cards.length}`)}</span>
+                    <span>{files.size > 1 && t('全章 · ', 'Chapter · ')}{t(`第 ${position + 1} / ${cards.length} 张`, `Card ${position + 1} of ${cards.length}`)}</span>
                   </div>
                   {position < cards.length - 1 ? (
                     <button
@@ -1054,6 +1144,7 @@ function Chapter({
         )}
         {showTutor && (
           <div className="om-card">
+            {expanded && <p className="om-muted-note">{t('追问位置', 'Ask about')} · {readingTitle(t, card!.citation!)}</p>}
             <Tutor space={space} prefill={prefill} configure={settings.configure} />
           </div>
         )}
@@ -1074,7 +1165,7 @@ function Chapter({
           key={mode}
           aria-label={label}
           aria-pressed={mode === space.study_mode}
-          disabled={isPending || !!space.sprint}
+          disabled={isPending || !!space.sprint || (space.material_space && space.quiz_pending && mode !== 'direct_test')}
           onClick={() => {
             setMobilePane('center')
             mutate({ study_mode: mode })
@@ -1103,7 +1194,9 @@ function Chapter({
   const spaceBar = (
     <div className="om-topbar-left">
       <div className="om-home-row">
-        <a href="/" aria-label={t('返回首页', 'Back to home')} title={t('返回首页', 'Back to home')}><Brand /></a>
+        <Link to="/" search={{}} aria-label={t('返回首页', 'Back to home')} className="vf-to-home">
+          <Brand /><span>{t('首页', 'Home')}</span>
+        </Link>
         <button
           type="button"
           className="om-icon-btn om-desktop-only"
@@ -1117,7 +1210,9 @@ function Chapter({
         </button>
       </div>
       <div className="om-space-wrap">
-        <BookOpen className="om-desktop-only" aria-hidden />
+        <Link to="/" search={{shelf: sourceParam ? 'sources' : 'learn'}} className="vf-to-library">
+          <ArrowLeft aria-hidden />{sourceParam ? t('我的资料', 'Sources') : t('学习空间', 'Spaces')}
+        </Link>
         <select
           className="om-space-select"
           aria-label={t('切换学习空间', 'Switch space')}
@@ -1164,9 +1259,10 @@ function Chapter({
         </header>
       )}
       <div className="om-topbar-wrap" hidden={settingsOpen} onKeyDown={event => {
-        if (!isDesktop && activeTopPanel && event.key === 'Escape') {
+        if (activeTopPanel && (!isDesktop || scopeOpen) && event.key === 'Escape') {
           setActiveTopPanel(null)
-          moreActions.current!.focus()
+          const button = isDesktop ? scopeButton : moreActions
+          button.current!.focus({ preventScroll: true })
         }
       }}>
         <div className="om-topbar">
@@ -1180,6 +1276,8 @@ function Chapter({
                 <button
                   type="button"
                   className="om-scope-trigger"
+                  ref={scopeButton}
+                  aria-controls={scopeOpen ? 'om-scope-panel' : undefined}
                   disabled={creating}
                   aria-expanded={scopeOpen}
                   onClick={() => toggleTopPanel('scope')}
@@ -1204,6 +1302,39 @@ function Chapter({
                 </button>
               </div>
 
+              {scopeOpen && (
+                <ScopeDropdown {...readingNavigation} trigger={scopeButton} position={reviewedIndex ?? position} files={files}
+                  dismiss={() => setActiveTopPanel(panel => panel === 'scope' ? (isDesktop ? null : 'actions') : panel)}>
+                  {space.quiz_pending && <p className="om-muted-note">{t('交卷后可切换资料和调整范围。', 'Submit the quiz to switch documents or edit the scope.')}</p>}
+                  <ul className="om-coverage" aria-label={t('学科覆盖范围', 'Subject coverage')}>
+                    {coverageEntries.map(([name, chapters]) => {
+                      const count = chapters.filter((c) => space.available_chapters?.includes(c)).length
+                      const complete = count > 0 && count === chapters.length
+                      return (
+                        <li key={name} className={complete ? 'included' : ''}>
+                          {complete ? <CircleCheck aria-hidden /> : <CircleDashed aria-hidden />}
+                          <span className="shrink-0">
+                            {complete ? t('已覆盖', 'Covered') : count ? t('部分覆盖', 'Partial') : t('未覆盖', 'Uncovered')}
+                          </span>
+                          <span>
+                            {lesson(name)}
+                            {chapters.length ? ' · ' + chapters.map(lesson).join(t('、', ', ')) : ''}
+                          </span>
+                        </li>
+                      )
+                    })}
+                  </ul>
+                  {!space.sprint && !space.quiz_pending && (
+                    <ScopeEditor
+                      key={JSON.stringify(space.coverage)}
+                      space={space}
+                      pending={isPending}
+                      study={mutate}
+                    />
+                  )}
+                </ScopeDropdown>
+              )}
+
               <div className="om-topbar-right">
                 {isDesktop && modePicker}
                 <button
@@ -1211,7 +1342,7 @@ function Chapter({
                   className="om-sprint-btn"
                   title={t('10 分钟冲刺', '10 min sprint')}
                   aria-pressed={!!space.sprint || sprintOpen}
-                  disabled={creating || isPending || (space.reading_only && !card && !space.sprint)}
+                  disabled={creating || isPending || (space.material_space && space.quiz_pending) || (space.reading_only && !card && !space.sprint)}
                   onClick={() => {
                     if (space.sprint) {
                       setActiveTopPanel(null)
@@ -1250,37 +1381,6 @@ function Chapter({
                 </button>
               </div>
             </div>
-
-            {scopeOpen && (
-              <div className="om-scope-panel" role="region" aria-label={t('学习范围', 'Study scope')}>
-                <ul className="om-coverage" aria-label={t('学科覆盖范围', 'Subject coverage')}>
-                  {coverageEntries.map(([name, chapters]) => {
-                    const count = chapters.filter((c) => space.available_chapters?.includes(c)).length
-                    const complete = count > 0 && count === chapters.length
-                    return (
-                      <li key={name} className={complete ? 'included' : ''}>
-                        {complete ? <CircleCheck aria-hidden /> : <CircleDashed aria-hidden />}
-                        <span className="shrink-0">
-                          {complete ? t('已覆盖', 'Covered') : count ? t('部分覆盖', 'Partial') : t('未覆盖', 'Uncovered')}
-                        </span>
-                        <span>
-                          {lesson(name)}
-                          {chapters.length ? ' · ' + chapters.map(lesson).join(t('、', ', ')) : ''}
-                        </span>
-                      </li>
-                    )
-                  })}
-                </ul>
-                {!space.sprint && (
-                  <ScopeEditor
-                    key={JSON.stringify(space.coverage)}
-                    space={space}
-                    pending={isPending}
-                    study={mutate}
-                  />
-                )}
-              </div>
-            )}
           </header>
         </div>
 
@@ -1387,16 +1487,25 @@ function Chapter({
           <div className="om-source-scroll">
             {showSources ? (
               <section className="om-pane-section">
-                <Materials workbench={space} open={(doc, page, quiz) => {
-                  const index = cards.findIndex(card => card.citation?.document_id === doc && card.citation.page === page)
-                  setMobilePane('center')
-                  if (quiz === 'media' || quiz === 'visual' || index < 0 || (quiz && (space.reading_only || server))) {
-                    const part = quiz === 'media' ? 'media' : 'pages/' + page
-                    setReview({ path: `/${space.id}/documents/${doc}/${part}`, quiz })
-                    jumpToCenter('om-pane-center')
-                  } else if (quiz) mutate({ quiz_document: doc })
-                  else mutate({ position: index })
-                }} refresh={(doc, pages) => refreshWorkspace('materials', doc, pages)} />
+                <Materials workbench={space} openOnMount={importSources && allowTasks} configureRetrieval={settings.configureRetrieval}
+                  openBank={hasPack && !server && bankPicker ? () => {
+                    flushSync(() => {
+                      setReview(undefined)
+                      setReadingChapter(false)
+                      jumpToCenter('om-pane-center')
+                    })
+                    bankPicker.click()
+                  } : undefined}
+                  open={(doc, page, quiz) => {
+                    const index = cards.findIndex(card => card.citation?.document_id === doc && card.citation.page === page)
+                    setMobilePane('center')
+                    if (quiz === 'media' || quiz === 'visual' || index < 0 || (quiz && (space.reading_only || server))) {
+                      const part = quiz === 'media' ? 'media' : 'pages/' + page
+                      setReview({ path: `/${space.id}/documents/${doc}/${part}`, quiz })
+                      jumpToCenter('om-pane-center')
+                    } else if (quiz) mutate({ quiz_document: doc })
+                    else readingNavigation.select(index)
+                  }} refresh={(doc, pages, added) => refreshWorkspace('materials', doc, pages, added)} />
               </section>
             ) : (
               <section className="om-pane-section">
@@ -1435,10 +1544,7 @@ function Chapter({
                         className="om-topic-btn"
                         disabled={isPending}
                         aria-current={position === index ? 'step' : undefined}
-                        onClick={() => {
-                          setMobilePane('center')
-                          mutate({ position: index })
-                        }}
+                        onClick={() => readingNavigation.select(index)}
                       >
                         <span className="grow min-w-0">{space.material_space && citation && !space.quiz_pending
                           ? readingTitle(t, citation) : lesson(topic)}</span>
@@ -1557,9 +1663,9 @@ function Workspace() {
   })
   const navigate = route.useNavigate()
   const desktop = useIsDesktop()
-  const selected = route.useSearch().space
+  const {space: selected, shelf} = route.useSearch()
   const fallbackId = selected ?? catalog.data?.[0]?.id ?? curriculum?.id
-  const home = !selected && (!curriculum || catalog.data?.length === 0)
+  const home = !selected && (shelf || !curriculum || catalog.data?.length === 0)
   const id = selected ? catalog.data?.find((item) => item.id === selected)?.id : catalog.data?.[0]?.id
   const study = useQuery({
     queryKey: ['space', id ?? fallbackId],
@@ -1587,8 +1693,11 @@ function Workspace() {
     )
   const space = error instanceof AccessDenied ? undefined : study.data ?? (error && offline.data)
   if (home && !catalog.error && catalog.data)
-    return <Home catalog={catalog.data} desktop={desktop} form={<SpaceCreateForm />}
-      open={(space, source) => void navigate({ search: { space, source } })} />
+    return <Home catalog={catalog.data} desktop={desktop}
+      form={(pack, importing) => <SpaceCreateForm key={pack} initialPack={pack} importSources={importing} />}
+      page={shelf ?? 'home'} visitShelf={page => void navigate({search: {shelf: page === 'home' ? undefined : page}})}
+      open={(space, source, action) => void navigate({ search: { space, source },
+        state: { importSources: action === 'import', studyTask: action === 'review' ? 'study-plan' : undefined } })} />
   if ((error && !space) || (catalog.data && !id)) {
     const localFailure = !!error && !server
     return (

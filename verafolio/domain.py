@@ -39,7 +39,8 @@ def skill(raw):
 
 class Drill(BaseModel, extra="forbid"):
     id: str = Field(pattern=r"^[0-9a-f]{64}$")
-    answer: str = Field(max_length=16000)
+    answer: str = Field(min_length=1, max_length=16000)
+    attempt: int = Field(default=1, strict=True, ge=1, le=9007199254740991)
     seconds: int = Field(ge=0)
     marked: list[int]
 

@@ -17,8 +17,26 @@ export async function selectionRequest(path: string, payload: SelectionRequest, 
   return request<Thread | { preview: SelectionPreview }>(path, 'POST', payload)
 }
 
-export function Selectable({ children, citation, offset = 0, field = 'source' }: {
-  children: ReactNode; citation?: Citation; offset?: number; field?: 'source' | 'body' | 'formula'
+function sourceRange(parent: HTMLElement, range: Range, source: string) {
+  const parts = [...parent.querySelectorAll<HTMLElement>('[data-source-start]')].filter(node => range.intersectsNode(node))
+  if (!parts.length) return
+  function boundary(node: HTMLElement, container: Node, offset: number, start: boolean) {
+    const from = Number(node.dataset.sourceStart)
+    const to = Number(node.dataset.sourceEnd)
+    // A rendered formula or escaped entity is one indivisible source fragment.
+    if (!node.contains(container) || source.slice(from,to) !== node.textContent) return start ? from : to
+    const prefix = document.createRange()
+    prefix.selectNodeContents(node)
+    prefix.setEnd(container, offset)
+    return from + prefix.toString().length
+  }
+  const start = boundary(parts[0], range.startContainer, range.startOffset, true)
+  const end = boundary(parts.at(-1)!, range.endContainer, range.endOffset, false)
+  return { quote: source.slice(start,end), start: Array.from(source.slice(0,start)).length }
+}
+
+export function Selectable({ children, citation, offset = 0, field = 'source', markdownSource }: {
+  children: ReactNode; citation?: Citation; offset?: number; field?: 'source' | 'body' | 'formula'; markdownSource?: string
 }) {
   const { ui } = useLanguage()
   const ref = useRef<HTMLDivElement>(null)
@@ -35,6 +53,12 @@ export function Selectable({ children, citation, offset = 0, field = 'source' }:
         setSpan(undefined)
         return
       }
+      if (markdownSource !== undefined) {
+        const selected = sourceRange(ref.current!, range, markdownSource)
+        if (!selected?.quote.trim()) return setSpan(undefined)
+        setSpan({ quote: selected.quote, range: range.cloneRange(), start: offset + selected.start })
+        return
+      }
       const quote = range.toString()
       if (!quote.trim()) return
       const prefix = document.createRange()
@@ -44,7 +68,7 @@ export function Selectable({ children, citation, offset = 0, field = 'source' }:
     }
     document.addEventListener('selectionchange', select)
     return () => document.removeEventListener('selectionchange', select)
-  }, [space, ui, citation?.document_id, citation?.page, citation?.page_text, staleSources, offset])
+  }, [space, ui, citation?.document_id, citation?.page, citation?.page_text, staleSources, offset, markdownSource])
   return <>
     <div className="contents" ref={ref}>{children}</div>
     {citation && span && !staleSources && <AnnotationPopover key={JSON.stringify([field, span.start, span.quote])}

@@ -11,14 +11,18 @@ import { AnswerMarkdown } from './AnswerMarkdown'
 import { ChatImages, useChatAttachments } from './ChatAttachments'
 import { ReplyLabel, useChatControls, useModelPrompt } from './ChatControls'
 import { storageUnavailable, transaction } from './storage'
+import { sharedGoal } from './persistence'
+import { packs } from './packs/domain'
+import { studyText } from './textFile'
 import './HomeChat.css'
 
 type Session = { id: string; updated: number; title: string; messages: ChatMessage[] }
 type Preview = NonNullable<ReturnType<typeof previewChat>>
 const historyKey = 'home-conversation'
 
-export function useHomeChat({ configure }: { configure: () => void }) {
+export function useHomeChat({ configure, createFor }: { configure: () => void; createFor: (pack: string, importSources: boolean) => void }) {
   const { t, output } = useLanguage()
+  const goal = sharedGoal()
   const [draft, setDraft] = useState('')
   const live = useReply()
   const followups = useFollowups()
@@ -42,14 +46,19 @@ export function useHomeChat({ configure }: { configure: () => void }) {
     networkMode: 'always', gcTime: 0,
     mutationFn: async (source: File) => {
       if (!/\.(md|txt)$/i.test(source.name) || source.size > 65536) throw new Error('Invalid text file')
-      return new TextDecoder('utf-8', { fatal: true }).decode(await source.arrayBuffer())
+      return studyText(new Uint8Array(await source.arrayBuffer()), source.name)
     },
   })
   const request = useRef<AbortController | null>(null)
   const latest = useRef<HTMLDivElement>(null)
   const stick = useRef(true)
   const input = useRef<HTMLTextAreaElement>(null)
-  const connect = useModelPrompt(() => input.current?.focus(), configure)
+  const subject = draft.normalize('NFKC').toLowerCase()
+  const pack = [...packs].find(([id, item]) => subject.includes(id) || item.name.some(name => subject.includes(name.toLowerCase())))
+  const connect = useModelPrompt(() => input.current?.focus(), configure, {
+    name: pack ? t(...pack[1].name) : '',
+    create: importing => createFor(pack ? pack[0] : '', importing),
+  })
   const history = useQuery({
     queryKey: [historyKey], gcTime: 0, enabled: !storageUnavailable,
     queryFn: async () => (await transaction<Session[]>('settings', 'readonly', store =>
@@ -108,7 +117,7 @@ export function useHomeChat({ configure }: { configure: () => void }) {
     const pane = latest.current?.closest('.vf-history')
     if (pane && stick.current) pane.scrollTop = pane.scrollHeight
   }, [active, preview, current?.updated, inFlight, live.text, followups.queued])
-  useEffect(() => { setPreview(null) }, [output, mode, controls.model, controls.provider, webSearch])
+  useEffect(() => { setPreview(null) }, [output, mode, controls.model, controls.provider, webSearch, goal])
   useEffect(() => {
     if (preview && preview.attachments.some(item => !images.attachments.includes(item))) setPreview(null)
   }, [images.attachments])
@@ -166,12 +175,12 @@ export function useHomeChat({ configure }: { configure: () => void }) {
         card.call_id === callId ? { ...card, answers:values } : card) }
     }
     const query = value.trim() || t('请解释这张图片。', 'Explain this image.')
-    const next = previewChat(controls.role, instructions.filter(Boolean).join(' '), previous, query, mode, webSearch, attachments)
+    const next = previewChat(controls.role, instructions.filter(Boolean).join('\n'), previous, query, mode, webSearch, attachments)
     if (!next) {
       connect.open()
       return
     }
-    if (!inspect) return dispatch(next, [])
+    if (!inspect && !next.goal) return dispatch(next, [])
     stick.current = true
     setDraft(value)
     setBackups([])
@@ -199,9 +208,11 @@ export function useHomeChat({ configure }: { configure: () => void }) {
     {preview && <section className="vf-review" aria-label={t('外发预览','Request preview')}>
       <h2>{t('外发预览','Request preview')}</h2>
       <p>{preview.endpoint} · <ReplyLabel info={preview}/></p>
+      {preview.goal && <p>{t('学习目标','Study goal')} · {preview.goal}</p>}
       <ol>{preview.messages.map((message,i) =>
         <li key={i} aria-label={message.role === 'system' ? t('指令','Instructions') :
-          message.role === 'user' ? t('提问','Question') : t('回答','Answer')}>{message.content}</li>)}</ol>
+          message.role === 'user' ? t('提问','Question') : t('回答','Answer')}>
+          {i === preview.messages.length - 1 ? preview.query : message.content}</li>)}</ol>
       <ChatImages attachments={preview.attachments}/>
       <ModelConsent data={preview} selected={backups} change={setBackups}/>
       <button onClick={() => setPreview(null)}>{t('取消', 'Cancel')}</button>
@@ -210,7 +221,7 @@ export function useHomeChat({ configure }: { configure: () => void }) {
     <QueuedMessages busy={send.isPending || !!preview} followups={followups} submit={(value, inspect, choice, attachments = []) => {
       if (draft.trim() || images.attachments.length) followups.add(draft, undefined, images.attachments)
       images.clear()
-      if (inspect || !controls.model) {
+      if (inspect || goal || !controls.model) {
         setDraft(value)
         images.restore(attachments)
       }
@@ -226,7 +237,7 @@ export function useHomeChat({ configure }: { configure: () => void }) {
   const action = inFlight ? t('加入队列','Queue') : t('发送','Send')
   const composer = <div className="vf-compose" data-compact={!!conversation}>
     {(storageUnavailable || history.isError) && <p role="alert">{t('无法读取本机对话。', 'Cannot access local conversations.')}</p>}
-    {upload.isError && <p role="alert">{t('请选择不超过 64 KB 的 UTF-8 文本或 Markdown 文件。', 'Choose a UTF-8 .txt or .md file up to 64 KB.')}</p>}
+    {upload.isError && <p role="alert">{t('请选择不超过 64 KB 的 TXT 或 UTF-8 Markdown 文件。', 'Choose a TXT or UTF-8 Markdown file up to 64 KB.')}</p>}
     {send.isError && <p role="alert">{t('发送失败，已保留问题。请检查模型、图片支持和连接。', 'Message retained. Check the model, image support and connection.')}</p>}
     {connect.prompt}
     <div className="vf-compose-box" data-drag={drag}
@@ -297,7 +308,7 @@ export function useHomeChat({ configure }: { configure: () => void }) {
       </div>
     </div>
     <div className="vf-tray" onChange={() => setPreview(null)}>
-      {controls.modePicker}
+      {conversation && controls.modePicker}
       <button aria-label={stepLabel} title={stepLabel} aria-pressed={steps}
         onClick={() => { setPreview(null); setSteps(!steps) }}><WandSparkles aria-hidden/></button>
       <button aria-label={t('配置服务','Configure provider')} title={t('配置服务','Configure provider')} onClick={configure}><Plug aria-hidden/></button>
@@ -309,9 +320,9 @@ export function useHomeChat({ configure }: { configure: () => void }) {
           <option value="detail">{t('详细','Detailed')}</option>
         </select><ChevronDown aria-hidden/></label>
     </div>
-    {!conversation && <div className="vf-modes">
+    {!conversation && <div className="vf-modes" role="group" aria-label={t('回答模式','Answer mode')}>
       {modes.map(([Icon, zh, en]) => <button key={en} aria-pressed={mode === en}
-        onClick={() => { setMode(mode === en ? '' : en); input.current!.focus() }}>
+        onClick={() => { setPreview(null); setMode(mode === en ? '' : en); input.current!.focus() }}>
         <Icon aria-hidden/>{t(zh, en)}
       </button>)}
     </div>}
