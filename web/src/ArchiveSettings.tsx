@@ -3,6 +3,7 @@ import { useMutation } from '@tanstack/react-query'
 import type { Space } from './api'
 import { useLanguage } from './language'
 import { saveFile } from './saveFile'
+import { returnAfterSync } from './syncStatus'
 import { useRef, useState } from 'react'
 
 export function ArchiveSettings({catalog}: {catalog:Space[]}) {
@@ -21,7 +22,7 @@ export function ArchiveSettings({catalog}: {catalog:Space[]}) {
       }
       const confirmed = await localRequest<string[]>('/archive','POST',input)
       if (confirmed.length) return {file:input.file,confirmed}
-      location.reload()
+      await returnAfterSync()
     },
   })
   const collision = transfer.data

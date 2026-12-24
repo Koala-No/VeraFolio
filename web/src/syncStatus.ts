@@ -1,8 +1,22 @@
 import { preferenceKey } from './persistence'
 import { useSyncExternalStore } from 'react'
+import type { Space } from './api'
 import type { Translate } from './language'
 
 const key = preferenceKey('sync-state')
+
+export async function returnAfterSync() {
+  const selected = new URL(location.href).searchParams.get('space')
+  if (selected) {
+    const {localRequest} = await import('./localVault')
+    const catalog = await localRequest<Space[]>('','GET')
+    if (!catalog.some(space => space.id === selected)) {
+      location.replace('/')
+      return
+    }
+  }
+  location.reload()
+}
 
 export function syncReady() {
   const state = localStorage.getItem(key)

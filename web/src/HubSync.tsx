@@ -6,6 +6,7 @@ import { useLanguage } from './language'
 import { server } from './storage'
 import { StorageSettings } from './StorageSettings'
 import { ArchiveSettings } from './ArchiveSettings'
+import { returnAfterSync } from './syncStatus'
 import type { Space } from './api'
 
 const hubKey = preferenceKey('sync-hub')
@@ -31,9 +32,7 @@ export function HubSync({catalog}: {catalog:Space[]}) {
       const result = await localRequest<{sent:number;received:number}>('/sync','POST',{endpoint:url.origin,token:token.trim()})
       localStorage.setItem(hubKey,url.origin)
       localStorage.setItem(hubKey + ':last',JSON.stringify(result))
-      const selected = new URL(location.href).searchParams.get('space')
-      if (selected && !(await localRequest<Space[]>('','GET')).some(s => s.id === selected)) location.replace('/')
-      else location.reload()
+      await returnAfterSync()
     } catch (reason) {
       if (!(reason instanceof Error)) throw reason
       setPending(false)

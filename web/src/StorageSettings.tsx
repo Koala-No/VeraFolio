@@ -5,8 +5,7 @@ import { useLanguage } from './language'
 import { jianguoyunEndpoint } from './jianguoyun'
 import { endpointURL } from './providers'
 import { configure, JianguoyunListLimitError, nextcloudFolder, readTarget } from './storageSync'
-import { setSyncState, useSyncBadge } from './syncStatus'
-import type { Space } from './api'
+import { returnAfterSync, setSyncState, useSyncBadge } from './syncStatus'
 
 type Preset = 'WebDAV' | 'Jianguoyun' | 'Nextcloud' | 'S3' | 'R2'
 
@@ -126,9 +125,7 @@ export function StorageSettings() {
       if (action === 'sync') {
         const {localRequest} = await import('./localVault')
         await localRequest('/sync','POST',{revision:saved.data!.revision})
-        const selected = new URL(location.href).searchParams.get('space')
-        if (selected && !(await localRequest<Space[]>('','GET')).some(s => s.id === selected)) location.replace('/')
-        else location.reload()
+        await returnAfterSync()
         return
       }
       if (action === 'remove') return configure(null)

@@ -10,12 +10,23 @@ async function openOfflineApp(page: Page) {
 test('a saved draft survives closing, reopening a space and reloading without a network', async ({ page, context, baseURL }, info) => {
   test.slow()
   const origins = new Set<string>()
+  const updates = 'https://api.github.com/repos/Koala-No/VeraFolio/releases?per_page=30'
+  const checks: string[] = []
+  await context.route(updates, route => {
+    const request = route.request()
+    checks.push(request.method())
+    expect(request.headers()).not.toHaveProperty('referer')
+    expect(request.postData()).toBeNull()
+    return route.fulfill({json:[]})
+  })
   context.on('request', request => {
+    if (request.url() === updates) return
     const url = new URL(request.url())
     if (url.protocol.startsWith('http')) origins.add(url.origin)
   })
   const button = (name: string) => page.getByRole('button', { name, exact: true })
   await openOfflineApp(page)
+  expect(checks).toEqual(['GET'])
   await context.setOffline(true)
   await page.reload()
   await button('新建空间').click()
@@ -67,6 +78,7 @@ test('a saved draft survives closing, reopening a space and reloading without a 
   await expect(page.getByLabel('输入问题')).toBeVisible()
   await page.screenshot({ path: info.outputPath('home.png') })
   expect([...origins]).toEqual([baseURL])
+  expect(checks).toEqual(['GET'])
 })
 
 test('private requests and other pages bypass the offline app', async ({ page, context }) => {

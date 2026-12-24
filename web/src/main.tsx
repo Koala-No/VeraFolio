@@ -92,6 +92,11 @@ const route = createRoute({
   }),
   component: App,
 })
+// The settings drawer belongs to the current visit, including when a sync reloads this URL.
+if (history.state?.settingsPage) {
+  const { settingsPage, ...page } = history.state
+  history.replaceState(page, '')
+}
 const router = createRouter({ routeTree: root.addChildren([route]) })
 
 type StudyTask = 'study-tools' | 'study-summary' | 'flashcards' | 'custom-quiz' | 'study-plan'
