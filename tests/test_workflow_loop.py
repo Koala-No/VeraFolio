@@ -108,8 +108,9 @@ async def test_excluded_page_and_invented_quote_are_repaired_before_delivery(dat
 
 async def test_sparse_citations_and_code_indices(database_url):
     anchors = [{"id": 3, "quote": "队尾"}, {"id": 1, "quote": "队头"}]
-    answer = "队头[1] queue[0] 和 `[9]`\n```python\n[42]\n```\n队尾 [3]"
+    answer = "Head[1] `queue[0]` 和 `[9]`\n```python\n[42]\n```\n队尾 [3]"
     model = ScriptedModel([
+        {"answer": "The queue is FIFO[9].", "citations": anchors},
         {"answer": "错误引用 [9]", "citations": anchors},
         {"answer": answer, "citations": anchors},
     ])
@@ -119,8 +120,9 @@ async def test_sparse_citations_and_code_indices(database_url):
         doc = {"name": "讲义", "text": "队列\n队列的队头\n\n队列的容量\n\n队列的队尾"}
         assert (await client.post(url + "/documents", json=doc)).status_code == 201
         frames, metrics = await send(client, url, {"query": "队列", "source_scope": "document"})
-        assert metrics["status"] == "repaired" and metrics["retry_count"] == 1
-        assert "编号越界" in model.calls[1][1] and "错误引用" not in str(frames)
+        assert metrics["status"] == "repaired" and metrics["retry_count"] == 2
+        assert all("编号越界" in prompt for _, prompt in model.calls[1:])
+        assert "FIFO[9]" not in str(frames) and "错误引用" not in str(frames)
         assert [d["text"] for e, d in frames if e == "delta"] == [answer]
         sources = frames[-1][1]["citations"]
         assert [(s["citation_id"], s["page"]) for s in sources] == [(3, 3), (1, 1)]

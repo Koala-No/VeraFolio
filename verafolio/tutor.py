@@ -154,6 +154,7 @@ class OpenAICompatibleLLM:
                 instruction += (
                     '有依据的答疑请输出 JSON {"answer":"答复","citations":[{"id":1,"quote":"原文摘录"}]}。'
                     "id 是 passages 从 1 开始的编号，quote 必须逐字匹配。正文用 [1] 等标注，不写页码。"
+                    "数组下标等代码必须使用 Markdown 行内代码或代码块，例如 `queue[0]`。"
                 )
             if question.study_goal:
                 prompt["study_goal"] = question.study_goal
@@ -209,7 +210,6 @@ class OpenAICompatibleLLM:
                     if check:
                         await check()
                     reply = {"role": "assistant", "content": ""}
-                    visible = ""
                     reasoned = False
                     finish = None
                     tools = {}
@@ -252,17 +252,12 @@ class OpenAICompatibleLLM:
                             if length > 16384:
                                 raise ReadError("Answer too long")
                             reply["content"] += delta.content
-                            if emit:
-                                next_text = stream_text(reply["content"], partial=True)
-                                if chunk := next_text[len(visible):]:
-                                    yield chunk
-                                visible = next_text
                         if choice.finish_reason:
                             finish = choice.finish_reason
-                    complete = stream_text(reply["content"], partial=False)
-                    answer = visible_text(complete)
-                    if chunk := (complete if emit else answer)[len(visible):]:
-                        yield chunk
+                    answer = visible_text(reply["content"])
+                    if answer:
+                        # The workflow normalizes the assembled payload across continuations.
+                        yield reply["content"] if emit else answer
                     if tools:
                         if finish != "tool_calls" or any(
                             t["name"] != "ask_user" or not t["id"] for t in tools.values()
@@ -508,23 +503,20 @@ def digest(data):
     return hashlib.sha256(json.dumps(jsonable_encoder(data), sort_keys=True).encode()).hexdigest()
 
 
-def stream_text(reply, *, partial):
+def visible_text(reply):
     if "<" not in reply:
         return reply
-    # A reasoning tag can span multiple stream frames.
-    if partial and reply.rfind("<") > reply.rfind(">"):
-        reply = reply[:reply.rfind("<")]
     closing_tag = r"</\s*think(?:ing)?\s*>"
-    return re.sub(rf"<\s*think(?:ing)?\b[^>]*>.*?(?:{closing_tag}|$)", "", reply, flags=re.I | re.S)
-
-
-def visible_text(reply):
-    # A closing tag can retract earlier frames only after they have been joined.
-    return re.split(r"</\s*think(?:ing)?\s*>", reply, flags=re.I)[-1]
+    # Once the envelope begins, tags inside answer and quote are literal data.
+    payload = re.search(rf"(?:^|{closing_tag})\s*(?=(?:```json\s*)?\{{)", reply, re.I)
+    if payload:
+        return reply[payload.end():]
+    prose = re.sub(rf"<\s*think(?:ing)?\b[^>]*>.*?(?:{closing_tag}|$)", "", reply, flags=re.I | re.S)
+    return re.split(closing_tag, prose, flags=re.I)[-1]
 
 
 def compact(history, query, reply):
-    clean = visible_text(stream_text(reply, partial=False)).strip()
+    clean = reply.strip()
     if not clean:
         return history
     recent = [*history[-6:], {"role": "user", "content": query},
@@ -854,7 +846,7 @@ def register_tutor(app, vault, spaces, workbench, llm, verify_variant):
                     question, [p["passage"] for p in passages], model, prompt, **options
                 )]
                 raw = "".join(chunks)
-                visible = visible_text(stream_text(raw, partial=False))
+                visible = visible_text(raw)
                 return chunks if raw == visible else [visible]
 
             async def prepare(connection, content):

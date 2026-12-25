@@ -277,14 +277,18 @@ async def test_malformed_first_tool_delta_never_authorizes_failover(database_url
 async def test_closing_only_reasoning_tag_before_grounded_json(database_url):
     responses = []
     async with tutoring(database_url, responses) as (client, space, calls):
-        data = await preview(client, space)
-        answer = {"answer": "循环队列 [1]", "citations": [{"id": 1, "quote": data["passages"][0]["passage"]}]}
+        doc = {"name": "标签", "text": "栈与队列\n推理结束标签 </thinking>"}
+        assert (await client.post(space + "/documents", json=doc)).status_code == 201
+        data = await preview(client, space, query="推理结束标签")
+        assert "</thinking>" in data["passages"][0]["passage"]
+        answer = {"answer": "使用 `</thinking>` 结束推理 [1]", "citations": [{"id": 1, "quote": "</thinking>"}]}
         responses.append(chunks(
             {"delta": {"content": "scratch</thin"}},
             {"delta": {"content": "king>" + json.dumps(answer)}},
         ))
         frames = await send(client, space, data)
         assert frames[-1][1]["metrics"]["status"] == "first_pass"
+        assert frames[-1][1]["citations"][0]["citation_id"] == 1
         assert "scratch" not in str(frames) and len(calls) == 1
         assert [d["text"] for e, d in frames if e == "delta"] == [answer["answer"]]
         followup = await preview(client, space, context=frames[-1][1]["context"])

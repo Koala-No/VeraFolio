@@ -123,7 +123,8 @@ function TutorSession({ space, task, prefill, doubt, topic, draft, setDraft, con
   const [sourceScope, setSourceScope] = useState('unit')
   type Question = { question: string; attachments: Attachment[]; info: ReplyInfo; goal?: string }
   type Send = Question & { data: TutorPreview; approved: number[]; reviewed: boolean }
-  const live = useReply()
+  // Server deltas already contain the audited answer, including any literal tags.
+  const live = useReply(server ? text => text : undefined)
   const followups = useFollowups()
   const [turns,setTurns] = useState<(Question & {
     text: string; cards: AskUser[]; context?: string; citations: Citation[]

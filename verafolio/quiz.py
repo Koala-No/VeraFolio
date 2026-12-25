@@ -199,10 +199,14 @@ class VariantQuestion(VariantContent):
 
 def english_variant_stem(parent, passage, tail=False):
     if parent == "queue-length":
-        target = "the last item" if tail else "the next write position"
+        target = (
+            "The queue is nonempty and rear points to the last item."
+            if tail else "Rear points to the next write position. Equal indices mean empty."
+        )
         return (
-            "A circular queue has {size} slots, front = {front}, rear = {rear}. "
-            f"Rear points to {target}. What is the queue length?"
+            "A circular queue has {size} slots and reserves one slot. "
+            "The read index is front = {front}, rear = {rear}. "
+            f"{target} What is the queue length?"
         )
     if parent == "shared-stack":
         return "Two stacks share {size} slots and each uses {used} slots. How many slots remain?"
@@ -242,6 +246,8 @@ def _template_expression(question):
         )
         if match:
             size, front, rear = map(int, match.groups())
+            if english and (size < 2 or (tail and (rear + 1) % size == front)):
+                return None
             if max(front, rear) < size:
                 if tail:
                     return f"({rear}-{front}+1+{size})%{size}"

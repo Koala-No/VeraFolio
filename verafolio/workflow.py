@@ -115,9 +115,9 @@ class Generation:
         for quote in re.findall(r"(?:原文|引文)[：:\s]*[“\"]([^”\"]+)[”\"]", reply):
             if not any(quote in p["passage"] for p in sources.values()):
                 return "引文与对应原文不一致，请逐字摘录。"
-        # Ignore code spans, fenced blocks and array subscripts in prose.
+        # Subscripts belong in code. Prose markers need no preceding whitespace.
         prose = re.sub(r"(`+|~{3,}).*?\1", " ", reply, flags=re.S)
-        for number in re.findall(r"(?<![A-Za-z0-9_])\[(\d+)\]", prose):
+        for number in re.findall(r"\[(\d+)\]", prose):
             if len(number) > len(str(len(self.passages))) or int(number) not in sources:
                 return "引文编号越界，请仅使用本次 passages 中的编号。"
             index = int(number)

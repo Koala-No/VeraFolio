@@ -951,6 +951,53 @@ async def test_sqlalchemy_database_url_reopens_the_existing_workbench_and_draft(
         assert (await client.get(sample)).json()["draft"] == draft
 
 
+@pytest.mark.parametrize("tail,front,rear,answer,status", [
+    (False, 1, 1, "A", "first_pass"),
+    (False, 1, 0, "D", "first_pass"),
+    (True, 1, 0, "A", "manual_review"),
+    (True, 2, 0, "D", "first_pass"),
+])
+async def test_english_queue_boundaries(database_url, tail, front, rear, answer, status):
+    target = (
+        "The queue is nonempty and rear points to the last item."
+        if tail else "Rear points to the next write position. Equal indices mean empty."
+    )
+    prompt = (
+        f"A circular queue has 8 slots and reserves one slot. "
+        f"The read index is front = {front}, rear = {rear}. {target} What is the queue length?"
+    )
+    proposal = {
+        "prompt": prompt, "options": ["0", "1", "6", "7"], "answer": answer,
+        "script": f"print(({rear}-{front}{'+1' if tail else ''}+8)%8)",
+        "hints": ["Check rear.", "Consider wraparound."], "explanation": "Count occupied slots.",
+    }
+    async with (
+        AsyncClient(base_url="https://example.test/",
+                    transport=MockTransport(lambda _: completion(json.dumps(proposal)))) as http,
+        workbench_client(database_url, llm=OpenAICompatibleLLM(http, "study"),
+                         sandbox=LocalDeterministicSandboxAdapter()) as client,
+    ):
+        url = "/api/spaces/" + (await client.get("/api/spaces")).json()[0]["id"]
+        topic = "循环队列长度"
+        await exhaust_pool(client, url, topic)
+        if tail:
+            for definition in ("rear 指向队尾元素。", "rear 指向下一写入位。"):
+                await client.post(url + "/documents", json={"name": "教材", "text": "栈与队列\n" + definition})
+            await client.patch(url, json={"active_convention": "tail"})
+        request = {"topic": topic, "output_language": "en-US"}
+        preview = (await client.post(url + "/tutor/preview", json=request)).json()
+        assert "reserves one slot" in preview["playbook"] and target in preview["playbook"]
+        body = {"token": preview["token"], "confirm": True}
+        frames = events(await client.post(url + "/tutor/stream", json=body))
+        assert frames[-1][1]["metrics"]["status"] == status
+        card = (await client.get(url)).json()["practice"]
+        if status == "manual_review":
+            assert frames[-1][0] == "error" and prompt not in str(frames)
+            assert not card or card["prompt"] != prompt
+        else:
+            assert frames[-1][0] == "done" and card["verification_status"] == "rule_verified"
+
+
 async def test_generated_retests_follow_the_confirmed_convention_and_suspend_when_switched(
     database_url,
 ):

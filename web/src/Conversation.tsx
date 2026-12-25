@@ -177,7 +177,7 @@ export function AskUserOptions({ card, draft, submit }: {
   </form>
 }
 
-export function useReply() {
+export function useReply(normalize = visibleText) {
   const { t } = useLanguage()
   const [text,setText] = useState('')
   const [cards,setCards] = useState<AskUser[]>([])
@@ -195,7 +195,7 @@ export function useReply() {
       answer(delta:string) {
         signal.throwIfAborted()
         body += delta
-        setText(visibleText(body).trim())
+        setText(normalize(body).trim())
       },
       onAsk(card:AskUser, draft:boolean) {
         signal.throwIfAborted()
@@ -208,7 +208,7 @@ export function useReply() {
         setModel(name)
       },
       progress: setProgress,
-      result: ()=>({ model: actualModel, text: visibleText(body).trim(), cards: verified }),
+      result: ()=>({ model: actualModel, text: normalize(body).trim(), cards: verified }),
     }
   }
   return { text, cards, progress, model, start }
