@@ -1,5 +1,5 @@
 import { parse, YAMLParseError } from 'yaml'
-import { questionPage } from '../markdown.ts'
+import { isQuestionFile, questionPage } from '../markdown.ts'
 import { studyText, StudyTextError } from '../textFile.ts'
 import { sevenChoices, sevenKey } from './choiceGroups.ts'
 
@@ -33,20 +33,53 @@ function plainQuestion(text: string) {
   return /^## 选项$/m.test(stem) ? stem : stem.replace(/^(?:[-+*][ \t]+)?(?:\*\*)?A(?:\*\*)?[.、．:：)）]/m,'## 选项\n$&')
 }
 
-async function item(path: string, file: File, files: Files, defaultSubject: string) {
-  const source = studyText(new Uint8Array(await file.arrayBuffer()), path).replaceAll('\r\n', '\n')
-  if (!/(?:^|[-/])q\d+\.(?:md|txt)$/i.test(path) &&
-      !/^(?:doc_type:[ \t]*题目|question_id:|(?:#{1,6}[ \t]+)?(?:题目|题干|选项|(?:参考|官方)?答案)(?:[：:]|$))/m.test(source)) return null
+const headings = new Map(Object.entries({
+  question:'题目', stem:'题干', options:'选项', choices:'选项', answer:'答案', 'answer key':'答案',
+  solution:'解析', explanation:'解析', 解答:'解析', passage:'材料', material:'材料', 备选项:'选项',
+}))
+
+function sectionsOf(text: string) {
+  return text.replace(/^ {0,3}(#{1,6}[ \t]*)?(?:\*\*)?(题目|题干|选项|备选项|材料|作答要求|(?:参考|官方)?答案|解析|解答|question|stem|options|choices|answer(?: key)?|solution|explanation|passage|material)(?:\*\*)?[ \t]*([：:][ \t]*|$)/gim,
+    (line, heading, label: string, colon) => {
+      if (!heading && !colon && line === label) return line
+      return '## ' + (headings.get(label.toLowerCase()) ?? label) + (colon ? '\n' : '')
+    })
+}
+
+export async function detectCards(files: File[], subject: string) {
+  if (!files.length || files.some(file => !/\.(md|txt)$/i.test(file.name)) ||
+    files.reduce((size, file) => size + file.size, 0) > 32 * 1024 ** 2) return
+  const cards: BankItem[] = []
+  for (const file of files) {
+    try {
+      const card = await item(file.name, file, new Map(), subject, true)
+      if (!card?.stem) return
+      cards.push(card)
+    } catch {
+      // Let normal document import report malformed or unreadable files.
+      return
+    }
+  }
+  return cards
+}
+
+async function item(path: string, file: File, files: Files, defaultSubject: string, detecting = false) {
+  const source = studyText(new Uint8Array(await file.arrayBuffer()), path).replace(/\r\n?/g, '\n')
   const parts = /^---\n([\s\S]+?)\n---\n([\s\S]*)$/.exec(source)
   if (!parts && source.startsWith('---\n')) throw new InvalidCard('Broken frontmatter')
+  const original = parts?.[2] ?? source
+  const raw = sectionsOf(original)
+  const explicit = isQuestionFile(source)
+  const prompts = raw.match(/^## (?:题目|题干)$/gm)?.length ?? 0
+  const labelled = /^## (?:选项|(?:参考|官方)?答案)$/m.test(raw)
+  if (detecting && (prompts > 1 || (!explicit && (!prompts || !labelled)))) return null
+  if (!explicit && !prompts && !labelled && !/(?:^|[-/])q\d+\.(?:md|txt)$/i.test(path)) return null
   const meta = parts ? parse(parts[1], { schema: 'failsafe', maxAliasCount: 0 }) : {}
   if (!meta || typeof meta !== 'object' || Array.isArray(meta)) throw new InvalidCard('Invalid metadata')
-  const subject = meta.科目 ?? defaultSubject
+  const subject = meta.科目 ?? meta.subject ?? defaultSubject
   if (typeof subject !== 'string' || !subject.trim()) throw new InvalidCard('Missing subject')
-  const raw = (parts ? parts[2] : source)
-    .replace(/^ {0,3}(?:#{1,6}[ \t]+)?(题目|题干|选项|(?:参考|官方)?答案|解析)[ \t]*[：:][ \t]*/gm,'## $1\n')
-    .replace(/^ {0,3}#{1,6}[ \t]+(题目|题干|选项|(?:参考|官方)?答案|解析)[ \t]*$/gm,'## $1')
-  const body = /<details\b/i.test(raw) || /^## 材料$/m.test(raw) ? raw : plainQuestion(raw)
+  const body = !prompts && /<details\b/i.test(original) ? original
+    : /^## 材料$/m.test(raw) ? raw : plainQuestion(raw)
   const links = [...body.matchAll(/(?<!!)\[\[([^|\]]+)(?:\|.*?)?\]\]/g)].map(m => m[1])
   let material = '', solution = '', stem = '', answer = ''
   let choice: {prompt: string; options: string[]} | undefined
@@ -80,7 +113,7 @@ async function item(path: string, file: File, files: Files, defaultSubject: stri
   const numbers = sevenChoices(body)
   const seven = numbers && {numbers, keys: suspended ? numbers.map(() => '') : sevenKey(body, numbers, parts?.[1]),
     paper: JSON.stringify([path.slice(0,path.lastIndexOf('/')+1),meta.paper_id,meta.年份,meta.试卷,meta.卷别])}
-  return { path, subject: subject.trim(), module: String(meta.模块 ?? '未分类'), stem, answer, solution, material, seven, choice,
+  return { path, subject: subject.trim(), module: String(meta.模块 ?? meta.module ?? '未分类'), stem, answer, solution, material, seven, choice,
     links, assets, missingImages, verification_status: 'unverified' as const, suspended }
 }
 

@@ -14,7 +14,7 @@ export function isQuestionFile(text: string) {
 // A single source may include a reference key, never part of the question sent to the tutor.
 export function questionPage(text: string) {
   const body = markdownBody(text)
-  const solution = /^ {0,3}(?:#{1,6}[ \t]+(?:参考答案|官方答案|答案|解析|解答|answer(?: key)?|solution)(?=[ \t：:]|\r?$)|<details\b|(?:\*\*)?(?:(?:参考|官方)?答案|解析|解答|answer(?: key)?|solution)(?:\*\*)?[ \t]*[：:])/im.exec(body)
+  const solution = /^ {0,3}(?:#{1,6}[ \t]*(?:参考答案|官方答案|答案|解析|解答|answer(?: key)?|solution|explanation)(?=[ \t：:]|\r?$)|<details\b|(?:\*\*)?(?:(?:参考|官方)?答案|解析|解答|answer(?: key)?|solution|explanation)(?:\*\*)?[ \t]*[：:])/im.exec(body)
   const passage = body.slice(0, solution?.index).trimEnd()
   const parts = passage.replace(/^# [^\r\n]*\r?\n/, '').replace(/^#{2,6}[ \t]+(?:题目|题干|question)[ \t]*\r?$/im, '')
     .split(/^#{1,6}[ \t]+(?:选项|备选项|choices|options)[ \t]*\r?$/im)
@@ -76,7 +76,8 @@ export function textUnits(source: string, name: string) {
   let paragraph = 0
   let fence = ''
   let equation = ''
-  for (const boundary of source.matchAll(/\f|\r?\n[ \t]*\r?\n|$/g)) {
+  const boundaries = isMarkdown ? /\f|\r?\n(?:[ \t]*\r?\n|(?= {0,3}#{1,6}[ \t]+\S))|$/g : /\f|\r?\n[ \t]*\r?\n|$/g
+  for (const boundary of source.matchAll(boundaries)) {
     const previous = paragraph
     paragraph = boundary.index + boundary[0].length
     if (isMarkdown && boundary[0].endsWith('\n')) {

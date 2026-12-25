@@ -15,6 +15,7 @@ import type { BankItem, LocalBank, Position } from './examBank'
 import type { Drill, View } from './domain'
 import type { Problem } from './exercises'
 import { SevenChoices } from './SevenChoices'
+import { QuestionTutor } from './QuestionCards'
 
 export function Practice({space, view, bank, matches, move, warmups}: {
   space:Workbench; view:View; bank:LocalBank; matches:LocalBank['items']; move:(cursor:Position) => void; warmups?:Problem[]
@@ -149,6 +150,8 @@ function Exercise({item, id, saved, draft, view, images, budget, space}: {
           {budget ? t('结束计时','Finish drill') : choice || seven ? t('核对答案','Check answer') : t('逐点评议','Review points')}
         </button>}
         {graded.error && <p role="alert">{t('作答未保存，请保留此页并重试。','Response not saved. Keep this page open and retry.')}</p>}
+        {card && !budget && <QuestionTutor key={attempt} space={space} card={card} images={images}
+          response={review ? answer : undefined}/>}
         {review && <>
           {!('path' in item) && <div className="vf-drill-review" role="status">
             <strong>{answer === item.answer ? t('答对了','Correct') : t('再想一想','Review this step')}

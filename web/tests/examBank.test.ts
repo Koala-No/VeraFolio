@@ -1,6 +1,27 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { importBank } from '../src/packs/examBank.ts'
+import { detectCards, importBank } from '../src/packs/examBank.ts'
+import { textUnits } from '../src/markdown.ts'
+
+test('Loose cards preserve bilingual sections and fall back as a batch for ambiguous files', async () => {
+  const source = '### Passage\nSource\n## Stem\nQueue?\n# Choices\nA. yes\nB. no\n### Answer Key\nB\n## Explanation\nprivate'
+  const english = new File([source], 'queue.md')
+  const chinese = new File(['题干：进栈？\r选项：甲乙\r答案：乙\r解析：隐藏'], '栈.txt')
+  const cards = await detectCards([english, chinese], '408')
+  assert.deepEqual(cards?.map(card => [card.material, card.stem, card.answer, card.solution]), [
+    ['Source', 'Queue?\nA. yes\nB. no', 'B', 'private'], ['', '进栈？\n甲乙', '乙', '隐藏'],
+  ])
+  assert.equal(await detectCards([english, new File(['## Question\nLecture'], 'notes.md')], '408'), undefined)
+  assert.equal(await detectCards([new File([source, '\n', source], 'mix.md')], '408'), undefined)
+  const {items} = await importBank(new Map([[english.name, english]]))
+  assert.equal(items[0].stem, cards?.[0].stem)
+})
+
+test('Compact lecture headings start new units except inside fenced examples', () => {
+  const example = '# First\nText\n~~~md\n## Example\n~~~'
+  assert.deepEqual(textUnits(example + '\n## Second\nMore', 'notes.md').map(unit => unit.text),
+    [example, '## Second\nMore'])
+})
 
 const card = `---
 paper_id: XC-2030

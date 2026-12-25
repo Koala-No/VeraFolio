@@ -369,38 +369,68 @@ async function pdf(data: Bytes, stage: Stage) {
   }
 }
 
-export async function parseDocument(file: File, stage: Stage) {
+type ParsedDocument = { units: Unit[]; topics: string[] }
+type Adapter = (data: Bytes, name: string, stage: Stage) => Promise<ParsedDocument>
+
+const textDocument: Adapter = async (data, name, stage) => {
+  const source = studyText(data, name).replace(/\r(?!\n)/g, '\n')
+  const units = textUnits(source, name)
+  await stage('extracting')
+  return { units, topics: [] }
+}
+
+const outlineDocument: Adapter = async (data, name, stage) => {
+  const units = mindmap(data, extensionOf(name))
+  await stage('extracting')
+  return { units, topics: [...new Set(units.map(unit => unit.text))] }
+}
+
+const imageDocument: Adapter = async (data, name, stage) => {
+  await stage('extracting')
+  const image = await figure(data, imageType(extensionOf(name)))
+  return { units: [{ label: 'Page 1', text: '', figures: [image] }], topics: [] }
+}
+
+const officeDocument: Adapter = async (data, name, stage) => {
+  const archive = new Archive(data)
+  const pages = extensionOf(name) === 'docx' ? word(archive) : slides(archive)
+  await stage('extracting')
+  const units: Unit[] = []
+  for (const { label, text, images } of pages) {
+    const figures = []
+    for (const image of images) figures.push(await figure(archive.read(image), imageType(image)))
+    units.push({ text, label, figures })
+  }
+  return { units, topics: [] }
+}
+
+function archived(read: (archive: Archive) => Unit[]): Adapter {
+  return async (data, _, stage) => {
+    const units = read(new Archive(data))
+    await stage('extracting')
+    return { units, topics: [] }
+  }
+}
+
+function extensionOf(name: string) {
+  return name.split('.').at(-1)!.toLowerCase()
+}
+
+const adapters: Record<string, Adapter> = {
+  md: textDocument, txt: textDocument,
+  xmind: outlineDocument, mm: outlineDocument, opml: outlineDocument,
+  png: imageDocument, jpg: imageDocument, jpeg: imageDocument, webp: imageDocument,
+  docx: officeDocument, pptx: officeDocument,
+  xlsx: archived(sheets), epub: archived(chapters),
+  pdf: async (data, _, stage) => ({ units: await pdf(data, stage), topics: [] }),
+}
+
+export async function parseDocument(file: File, stage: Stage): Promise<ParsedDocument> {
+  const extension = extensionOf(file.name)
+  if (!Object.hasOwn(adapters, extension)) throw new Error('不支持此文件格式，请检查文件扩展名。')
   const data = new Uint8Array(await file.arrayBuffer())
   await stage('parsing')
-  const extension = file.name.split('.').at(-1)!.toLowerCase()
-  const topics: string[] = []
-  let units: Unit[] = []
-  if (extension === 'md' || extension === 'txt') {
-    units = textUnits(studyText(data, file.name), file.name)
-    await stage('extracting')
-  } else if (['xmind', 'mm', 'opml'].includes(extension)) {
-    units.push(...mindmap(data, extension))
-    topics.push(...new Set(units.map(u => u.text)))
-    await stage('extracting')
-  } else if (['png', 'jpg', 'jpeg', 'webp'].includes(extension)) {
-    await stage('extracting')
-    units.push({ label: 'Page 1', text: '', figures: [await figure(data, imageType(extension))] })
-  } else if (extension === 'pdf') {
-    units.push(...await pdf(data, stage))
-  } else if (extension === 'xlsx' || extension === 'epub') {
-    const archive = new Archive(data)
-    units.push(...(extension === 'xlsx' ? sheets(archive) : chapters(archive)))
-    await stage('extracting')
-  } else if (extension === 'docx' || extension === 'pptx') {
-    const archive = new Archive(data)
-    const pages = extension === 'docx' ? word(archive) : slides(archive)
-    await stage('extracting')
-    for (const { label, text, images } of pages) {
-      const figures = []
-      for (const image of images) figures.push(await figure(archive.read(image), imageType(image)))
-      units.push({ text, label, figures })
-    }
-  } else throw new Error('不支持此文件格式，请检查文件扩展名。')
-  if (!units.length) throw new Error(invalid)
-  return { units, topics }
+  const result = await adapters[extension](data, file.name, stage)
+  if (!result.units.length) throw new Error(invalid)
+  return result
 }
