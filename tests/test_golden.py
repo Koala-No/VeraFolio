@@ -57,7 +57,7 @@ async def test_t01_only_the_allowed_page_reaches_search_consent_and_the_stream(c
     assert (await client.post(stream, json={**body, "confirm": False})).status_code == 403
     frames = events(await client.post(stream, json=body))
     assert "".join(d["text"] for e, d in frames if e == "delta") == "根据原文，" + passage
-    assert frames[-1] == ("done", {"kind": "answer", "citations": expected})
+    assert frames[-1] == ("done", {"kind": "answer", "citations": [{**expected[0], "citation_id": "S1"}]})
     assert "排除页" not in str(frames) and "跨空间私密页" not in str(frames)
     assert (await client.get(other)).json()["outbound_consent"] is False
     assert (await client.get(chapter)).json()["position"] == 2

@@ -230,7 +230,7 @@ async def test_explicit_space_consent_streams_a_grounded_answer_and_can_be_revok
         assert result.headers["content-type"].startswith("text/event-stream")
         frames = events(result)
         assert "".join(d["text"] for e, d in frames if e == "delta") == "根据原文，指数极限趋于零"
-        assert frames[-1] == ("done", {"kind": "answer", "citations": preview.json()["passages"]})
+        assert frames[-1] == ("done", {"kind": "answer", "citations": [{**preview.json()["passages"][0], "citation_id": "S1"}]})
         assert (await client.get(url)).json()["outbound_consent"]
         assert not (await client.get(other)).json()["outbound_consent"]
         assert (await client.delete(url + "/tutor/consent")).status_code == 204

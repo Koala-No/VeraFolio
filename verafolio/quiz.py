@@ -155,9 +155,10 @@ class VariantOrigin(BaseModel):
     sample: bool = False
 
 
+CONTENT_LIMIT = 2048
 Content = Annotated[
     str,
-    StringConstraints(strip_whitespace=True, min_length=1, max_length=2048, pattern=r"^[^\x00]+$"),
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=CONTENT_LIMIT, pattern=r"^[^\x00]+$"),
 ]
 
 
@@ -196,8 +197,42 @@ class VariantQuestion(VariantContent):
     sample: bool = False
 
 
+ENGLISH_STEMS = {
+    "queue-length": (
+        "A circular queue uses {size} slots and reserves one. With front = {front} at the head "
+        "and rear = {rear} at the next write position, how many items are in the queue?"
+    ),
+    "shared-stack": "Two stacks share {size} slots and each uses {used} slots. How many slots are free?",
+    "stack-order": (
+        "Push 1 through {size} onto an empty stack, pop {count} items, then push {values}. "
+        "What is the value of pop number {index} from here?"
+    ),
+    "arithmetic": "The first term is {first} and the common difference is {step}. What is the second term?",
+}
+
+
+def english_stem(question):
+    parent = question.get("parent_id", question.get("id"))
+    if parent in ENGLISH_STEMS:
+        return ENGLISH_STEMS[parent]
+    if re.search(r"等差数列|\barithmetic (?:sequence|progression)\b",
+                 question.get("citation", {}).get("passage", ""), re.I):
+        return ENGLISH_STEMS["arithmetic"]
+
+
+def _english_match(template, prompt):
+    # The prompt and verifier share a single grammar with typed integer slots.
+    pattern = template.replace(".", r"\.").replace("?", r"\?")
+    pattern = pattern.replace("{values}", r"(\d+(?:, ?\d+)*)")
+    pattern = re.sub(r"\{(?:first|step)\}", lambda _: r"(-?\d+)", pattern)
+    pattern = re.sub(r"\{[a-z]+\}", lambda _: r"(\d+)", pattern)
+    return re.fullmatch(pattern, " ".join(prompt.split()), re.I)
+
+
 def _template_expression(question):
     prompt = re.sub(r"\s+", "", unicodedata.normalize("NFKC", question["prompt"]))
+    template = english_stem(question)
+    english = template and _english_match(template, question["prompt"])
     parent = question.get("parent_id", question.get("id"))
     if parent == "queue-length" and question.get("convention") != "tail":
         match = re.fullmatch(
@@ -205,12 +240,14 @@ def _template_expression(question):
             r"指向下一写入位[。,.](?:队列长度|队长是多少|队内有几个元素)\?",
             prompt,
         )
+        match = match or english
         if match:
             size, front, rear = map(int, match.groups())
             if max(front, rear) < size:
                 return f"({rear}-{front}+{size})%{size}"
     elif parent == "shared-stack":
         match = re.fullmatch(r"共享栈总容量(\d+),左栈和右栈各占(\d+)格,还剩几格\?", prompt)
+        match = match or english
         if match:
             size, used = map(int, match.groups())
             if size >= 2 * used:
@@ -221,12 +258,14 @@ def _template_expression(question):
             r"接下来连续出栈,第(\d+)项是多少\?",
             prompt,
         )
+        match = match or english
         if match:
             size, popped, pushed, index = match.groups()
-            if int(popped) < int(size) and int(index) == len(pushed.split("、")) + 1:
+            if int(popped) < int(size) and int(index) == len(re.split("[、,]", pushed)) + 1:
                 return f"{int(size)}-{int(popped)}"
-    elif "等差数列" in question.get("citation", {}).get("passage", ""):
+    elif template == ENGLISH_STEMS["arithmetic"]:
         match = re.fullmatch(r"首项[为=](-?\d+),公差[为=](-?\d+),第二项是多少\?", prompt)
+        match = match or english
         if match:
             first, difference = map(int, match.groups())
             return f"{first}+{difference}"

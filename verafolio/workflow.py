@@ -40,12 +40,12 @@ def estimate(value):
     return (len(json.dumps(value, ensure_ascii=False).encode()) + 2) // 3
 
 
-def budget_passages(hits, limit=4096):
+def budget_passages(hits, limit=4096, *, max_characters=None):
     selected = []
     texts = []
     clipped = 0
     for hit in hits:
-        passage = hit["passage"]
+        passage = hit["passage"][:max_characters]
         if estimate([*texts, passage]) > limit:
             low, high = 0, len(passage)
             while low < high:
@@ -57,6 +57,9 @@ def budget_passages(hits, limit=4096):
             passage = passage[:low].rstrip()
             if not passage:
                 break
+        if max_characters:
+            passage = passage.strip()
+        if passage != hit["passage"]:
             hit = {**hit, "passage": passage, "page_text": passage}
             clipped += 1
         selected.append(hit)
@@ -94,7 +97,12 @@ FEEDBACK = {
 }
 
 
-PAGE_REFERENCE = re.compile(r"第\s*[0-9一二三四五六七八九十百千]+\s*页|\b(?:page|p\.)\s*\d+|\[S?\d+\]", re.I)
+PAGE_REFERENCE = re.compile(
+    r"第\s*[0-9一二三四五六七八九十百千]+\s*页|\b(?:page|p\.)\s*\d+|\[S\d+\]|(?<![a-z0-9_\]])\[\d+\]", re.I
+)
+NUMBER = re.compile(r"([+\-−]?)\s*(\d+(?:\.\d+)?)")
+NEGATION = re.compile(r"不|并非|没有|\b(?:no|not|never)\b", re.I)
+SENTENCE = re.compile(r"[。！？!?\n]+|\.(?=\s|$)")
 
 
 def terms(text):
@@ -102,20 +110,28 @@ def terms(text):
     return words.union(re.findall(r"(?=([\u4e00-\u9fff]{2}))", text))
 
 
-def supported(answer, quotes):
-    evidence = terms(quotes)
-    numbers = set(re.findall(r"\d+(?:\.\d+)?", quotes))
-    for sentence in re.split(r"[。！？!?\n]+|(?<!\d)\.(?=\s|$)", answer):
-        sentence = sentence.strip()
-        if sentence in quotes:
-            continue
-        tokens = terms(sentence)
-        if not tokens or len(tokens & evidence) * 2 < len(tokens):
-            return False
-        if not numbers.issuperset(re.findall(r"\d+(?:\.\d+)?", sentence)):
-            return False
-        negation = r"不|并非|没有|\b(?:no|not|never)\b"
-        if bool(re.search(negation, sentence, re.I)) != bool(re.search(negation, quotes, re.I)):
+def numbers(text):
+    return {("-" if sign in ("-", "−") else "") + value for sign, value in NUMBER.findall(text)}
+
+
+def supports(quote, sentence):
+    if not numbers(sentence) <= numbers(quote):
+        return False
+    if sentence in quote:
+        return True
+    tokens = terms(sentence)
+    return (
+        bool(tokens) and len(tokens & terms(quote)) * 2 >= len(tokens)
+        and bool(NEGATION.search(sentence)) == bool(NEGATION.search(quote))
+    )
+
+
+def supported(answer, citations):
+    # Each claim must find one excerpt matching its wording, polarity and signed values.
+    excerpts = [part.strip() for citation in citations for part in SENTENCE.split(citation.quote) if part.strip()]
+    for part in SENTENCE.split(answer):
+        sentence = part.strip()
+        if sentence and not any(supports(quote, sentence) for quote in excerpts):
             return False
     return True
 
@@ -136,7 +152,7 @@ class Generation:
     def audit(self):
         self.cited = []
         self.answer = ""
-        if self.clarification and not self.candidate.strip():
+        if self.clarification:
             return ""
         content = self.candidate.strip()
         if not self.passages or content in ("当前资料无法确认", "The sources do not establish this."):
@@ -158,17 +174,17 @@ class Generation:
                 return "answer_schema"
         if PAGE_REFERENCE.search(reply.answer):
             return "citation_scope"
+        cited = {}
         for citation in reply.citations:
             source = sources.get(citation.id)
             if not source:
                 return "citation_scope"
             if citation.quote not in source["passage"]:
                 return "quote_mismatch"
-            if source not in self.cited:
-                self.cited.append(source)
-        quotes = "\n".join(c.quote for c in reply.citations)
-        if not supported(reply.answer.removeprefix("根据原文，"), quotes):
+            cited[citation.id] = {**source, "citation_id": citation.id}
+        if not supported(reply.answer.removeprefix("根据原文，"), reply.citations):
             return "unsupported"
+        self.cited = list(cited.values())
         self.answer = reply.answer
         return ""
 

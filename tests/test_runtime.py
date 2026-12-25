@@ -203,9 +203,9 @@ QUESTION = {"id": "q1", "prompt": "Which?", "options": ["A", "B"],
             "multi_select": False, "allow_free_text": True}
 
 
-def ask(arguments, finish="tool_calls", split=8, first_finish=None):
+def ask(arguments, finish="tool_calls", split=8, first_finish=None, preface=""):
     return chunks(
-        {"delta": {"tool_calls": [{"index": 0, "id": "ask1", "type": "function",
+        {"delta": {"content": preface, "tool_calls": [{"index": 0, "id": "ask1", "type": "function",
             "function": {"name": "ask_user", "arguments": arguments[:split]}}]},
          "finish_reason": first_finish},
         {"delta": {"tool_calls": [{"index": 0, "function": {"arguments": arguments[split:]}}]},
@@ -525,3 +525,14 @@ async def test_provider_specific_search_and_recovery_after_bad_input(database_ur
             assert ("web_search_options" in body) == search
             assert body["max_completion_tokens"] == 4096 and "max_tokens" not in body
         assert all("prompt_cache_key" not in body for _, body in calls)
+
+
+async def test_clarification_drops_unaudited_preface(database_url):
+    reply = ask(json.dumps({"questions": [QUESTION]}), preface="Unverified preface")
+    async with tutoring(database_url, [reply]) as (client, space, calls):
+        frames = await send(client, space, await preview(client, space))
+        assert len(calls) == 1 and frames[-1][0] == "done"
+        assert [d["questions"] for e, d in frames if e == "ask_user"] == [[QUESTION]]
+        history = await preview(client, space, context=frames[-1][1]["context"])
+        assert "Unverified preface" not in str(frames) + str(history)
+        assert "Which?" in history["history"][-1]["content"]

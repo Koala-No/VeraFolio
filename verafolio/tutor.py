@@ -37,6 +37,8 @@ from .materials import FollowUp
 from .middleware import CHAT, Destination, managed_models, search_api, search_options
 from .practice import PracticeCard, eligible_topics, page_key, save_practice
 from .quiz import (
+    CONTENT_LIMIT,
+    english_stem,
     Content,
     VariantContent,
     VariantQuestion,
@@ -92,6 +94,12 @@ class AskTutor(FollowUp, TutorOptions):
 class NewVariant(TutorOptions):
     topic: Content
 
+    @property
+    def quotation_prompt(self):
+        if self.output_language == "en-US":
+            return "Which option matches the source passage exactly?"
+        return "根据原文，以下哪项与资料一致？"
+
 
 class OpenAICompatibleLLM:
     def __init__(self, client: AsyncClient, model: str, *, backups=(), clock=monotonic, usage_path=None):
@@ -139,7 +147,7 @@ class OpenAICompatibleLLM:
                 "answer（A、B、C 或 D）、hints（方向和中间状态两个字符串，勿泄题）、"
                 "explanation（解析）、script（仅整数运算题写单行 Python print 算式，"
                 "结果与选项文本完全相同，其他题填 null）。"
-                "优先提供能从题干独立还原的整数算式。无算式时题干限定为「根据原文，以下哪项与资料一致？」，正确选项须逐字等于所附段落。"
+                f"优先提供能从题干独立还原的整数算式。无算式时题干限定为「{question.quotation_prompt}」，正确选项须逐字等于所附段落。"
             )
             prompt = {"考点": question.topic}
         elif question.task == "rubric":
@@ -694,6 +702,9 @@ def register_tutor(app, vault, spaces, workbench, llm, verify_variant):
         facts["playbook"] = state.domain.playbook(
             question.task if isinstance(question, AskTutor) else "variant"
         )
+        if isinstance(question, NewVariant) and question.output_language == "en-US":
+            if template := english_stem(parent):
+                facts["playbook"] += " Use this exact arithmetic stem with integer parameters: " + template
         backups = [
             item for item in models.backups
             if item != primary and (not search or search_api(item.provider, item.model))
@@ -718,7 +729,10 @@ def register_tutor(app, vault, spaces, workbench, llm, verify_variant):
                     break
             else:
                 raise HTTPException(409, "当前资料无法确认，请换资料或补充原文。")
-        passages, stats = budget_passages(passages)
+        # A verbatim option must fit the same schema at preview and verification time.
+        passages, stats = budget_passages(
+            passages, max_characters=CONTENT_LIMIT if isinstance(question, NewVariant) else None
+        )
         payload = [primary, scope, question, passages, history, facts["playbook"]]
         return (
             passages,
@@ -884,14 +898,18 @@ def register_tutor(app, vault, spaces, workbench, llm, verify_variant):
                     selected = content.options["ABCD".index(content.answer)]
                     if (
                         error != "unsupported_stem" or content.script is not None
-                        or content.prompt != "根据原文，以下哪项与资料一致？"
+                        or content.prompt != question.quotation_prompt
                         or selected != run.passages[0]["passage"]
                     ):
                         await savepoint.rollback()
                         return error
                     raw.pop("script", None)
-                    raw["explanation"] = "所选原文与授权段落逐字一致。"
-                    raw["hints"] = ["回到本页原文。", "逐字对照原文与选项。"]
+                    if question.output_language == "en-US":
+                        raw["explanation"] = "The selected option matches the source passage exactly."
+                        raw["hints"] = ["Return to the source.", "Compare each option word for word."]
+                    else:
+                        raw["explanation"] = "所选原文与授权段落逐字一致。"
+                        raw["hints"] = ["回到本页原文。", "逐字对照原文与选项。"]
                 else:
                     raw["verification_status"] = "rule_verified"
                 card = PracticeCard(
