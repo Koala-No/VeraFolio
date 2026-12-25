@@ -18,7 +18,7 @@ import { Figures, locator, Reading } from './Reading'
 import { markdown, markdownBody } from './markdown'
 import { useDocuments } from './Materials'
 import { Privacy } from './Privacy'
-import { server } from './storage'
+import { chatDraft, server } from './storage'
 import { sharedGoal } from './persistence'
 import './tutor.css'
 
@@ -88,7 +88,17 @@ type TutorProps = {
 
 export function Tutor(props: TutorProps) {
   const { space } = props
-  const [draft, setDraft] = useState(props.initial ?? '')
+  const stored = !props.bankText && props.initial === undefined && !props.task && !props.topic && !props.doubt
+    ? chatDraft('space', space.id) : undefined
+  const [draft, displayDraft] = useState(() => props.initial ?? stored?.read() ?? '')
+  function setDraft(text: string) {
+    stored?.save(text)
+    displayDraft(text)
+  }
+  function sending(question: string) {
+    displayDraft('')
+    return stored?.sending(draft.trim() === question ? draft : question)
+  }
   const session = useRef<(text: string) => void>(null)
   const { t } = useLanguage()
   useImperativeHandle(props.prefill, () => text => (session.current ?? setDraft)(text))
@@ -100,12 +110,13 @@ export function Tutor(props: TutorProps) {
     </label>
   ) : null
   const version = JSON.stringify([props.bankText, space.domain, space.coverage, space.position, space.conflict?.active, documents.data])
-  return <TutorSession key={version} {...props} prefill={session} draft={draft} setDraft={setDraft} />
+  return <TutorSession key={version} {...props} prefill={session} draft={draft} setDraft={setDraft} sending={sending} />
 }
 
-function TutorSession({ space, task, bankText, figures, prefill, doubt, topic, draft, setDraft, configure }: TutorProps & {
+function TutorSession({ space, task, bankText, figures, prefill, doubt, topic, draft, setDraft, sending, configure }: TutorProps & {
   draft: string
   setDraft: (text: string) => void
+  sending: (question: string) => (() => void) | undefined
 }) {
   const { t, output } = useLanguage()
   const controls = useChatControls(space.id, configure)
@@ -127,7 +138,7 @@ function TutorSession({ space, task, bankText, figures, prefill, doubt, topic, d
   const currentGoal = chat ? sharedGoal() : undefined
   const [sourceScope, setSourceScope] = useState('unit')
   type Question = { question: string; attachments: Attachment[]; info: ReplyInfo; goal?: string }
-  type Send = Question & { data: TutorPreview; approved: number[]; reviewed: boolean }
+  type Send = Question & { data: TutorPreview; approved: number[]; reviewed: boolean; sent?: () => void }
   const live = useReply()
   const followups = useFollowups()
   const [turns,setTurns] = useState<(Question & {
@@ -157,7 +168,8 @@ function TutorSession({ space, task, bankText, figures, prefill, doubt, topic, d
       signal.throwIfAborted()
       return { ...result, ...stream.result() }
     },
-    onSuccess: (result, { question, attachments, info, goal }) => {
+    onSuccess: (result, { question, attachments, info, goal, sent }) => {
+      sent?.()
       if (!chat) return
       focusReply.current = !!reply.current?.contains(document.activeElement)
       setTurns(previous => [...previous, { ...result, question, attachments, goal, info: { ...info, model: result.model } }])
@@ -208,7 +220,7 @@ function TutorSession({ space, task, bankText, figures, prefill, doubt, topic, d
   })
   function dispatch(entry: Send) {
     if (composer) {
-      setDraft('')
+      entry.sent = sending(entry.question)
       images.clear()
       controls.resetSearch()
     }

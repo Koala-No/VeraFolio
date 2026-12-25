@@ -54,6 +54,41 @@ export let server = saved.address
 const sessionPrefix = storageUnavailable ? '' : (await profile).name + ':'
 let temporaryToken = ''
 
+// Keep independent tabs' unfinished questions separate, including when storage is blocked.
+const chatDrafts = new Map<string, { text: string }>()
+
+export function chatDraft(kind: 'home' | 'chat' | 'space', id?: string) {
+  const key = sessionPrefix + 'chat-draft:' + JSON.stringify([server, kind, id])
+  function read() {
+    const cached = chatDrafts.get(key)
+    if (cached) return cached.text
+    try {
+      return sessionStorage.getItem(key) ?? ''
+    } catch {
+      return ''
+    }
+  }
+  function save(text: string) {
+    const revision = { text }
+    chatDrafts.set(key, revision)
+    try {
+      if (text) sessionStorage.setItem(key, text)
+      else sessionStorage.removeItem(key)
+      if (!text) chatDrafts.delete(key)
+    } catch {
+      // The memory copy still survives route changes.
+    }
+    return revision
+  }
+  function sending(text: string) {
+    const revision = save(text)
+    return () => {
+      if (chatDrafts.get(key) === revision) save('')
+    }
+  }
+  return { read, save, sending }
+}
+
 export function tokenForServer() {
   if (storageUnavailable) return temporaryToken
   try {
