@@ -6,12 +6,12 @@ import type { Translate } from './language'
 const key = preferenceKey('sync-state')
 
 export async function returnAfterSync() {
-  const selected = /^\/space\/([^/]+)/.exec(location.pathname)?.[1]
+  const selected = /^\/space\/([^/]+)/.exec(location.pathname.slice(import.meta.env.BASE_URL.length - 1))?.[1]
   if (selected) {
     const {localRequest} = await import('./localVault')
     const catalog = await localRequest<Space[]>('','GET')
     if (!catalog.some(space => space.id === selected)) {
-      location.replace('/')
+      location.replace(import.meta.env.BASE_URL)
       return
     }
   }

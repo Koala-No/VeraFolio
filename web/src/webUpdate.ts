@@ -57,7 +57,7 @@ async function activateBuild(registration: ServiceWorkerRegistration, release: s
 export async function applyWebUpdate(release: string): Promise<'download' | 'reload'> {
   if (!stable.test(release) || !newer(release, version)) throw 'stale'
   // A deployment on this origin can replace the offline cache. GitHub cannot replace a site's files.
-  const response = await fetch('/version.json', {
+  const response = await fetch(import.meta.env.BASE_URL + 'version.json', {
     cache: 'no-store', credentials: 'same-origin', redirect: 'error', signal: AbortSignal.timeout(8000),
   }).catch(() => null)
   if (response?.ok && response.headers.get('content-type')?.includes('application/json')) {
@@ -65,7 +65,7 @@ export async function applyWebUpdate(release: string): Promise<'download' | 'rel
     if (typeof build?.version !== 'string' || !stable.test(build.version)) throw 'metadata'
     if (!newer(release, build.version)) {
       const registration = await navigator.serviceWorker?.getRegistration()
-      if (registration?.active?.scriptURL === location.origin + '/offline.js') {
+      if (registration?.active?.scriptURL === location.origin + import.meta.env.BASE_URL + 'offline.js') {
         await activateBuild(registration, build.version)
       }
       location.reload()

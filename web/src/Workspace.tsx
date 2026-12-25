@@ -90,7 +90,7 @@ export function Workspace() {
           </p>
         )}
         <Connection open={!!server && !!error} />
-        {(!localFailure || selected) && <a className="inline-flex items-center underline" href="/">
+        {(!localFailure || selected) && <a className="inline-flex items-center underline" href={import.meta.env.BASE_URL}>
           {t('返回学习空间', 'Back to spaces')}
         </a>}
       </main>

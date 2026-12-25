@@ -60,6 +60,7 @@ test('An offline learning request suggests a pack and preserves edits when switc
 
 test('An optional offline chapter teaches queue wraparound and reopens both independent attempts', async ({ page, context }, info) => {
   const button = (name: string) => page.getByRole('button', { name, exact: true })
+  await page.clock.setFixedTime(new Date(2031, 3, 19, 10))
   await page.goto('/')
   const start = button('体验 408 样章')
   await expect(start).toBeVisible()
@@ -100,6 +101,9 @@ test('An optional offline chapter teaches queue wraparound and reopens both inde
   await review.getByText('展开两次独立正确记录').click()
   await expect(review.getByText(/首次独立答对/)).toHaveCount(2)
   await page.getByRole('link', { name: '返回首页' }).click()
+  await page.clock.setFixedTime(new Date(2031, 3, 20, 10))
+  await page.reload()
+  await expect(page.getByText('今日待复习 1 题')).toBeVisible()
   await start.click()
   await openPane(page, '学习主区')
   await expect(review).toContainText('暂时掌握')

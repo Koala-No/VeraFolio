@@ -17,6 +17,7 @@ const server = {
 }
 
 export default defineConfig({
+  base: process.env.VERAFOLIO_BASE ?? '/',
   envPrefix: ['VITE_', 'TAURI_ENV_PLATFORM'],
   optimizeDeps: { include: ['wa-sqlite/src/examples/MemoryVFS.js', 'wa-sqlite/dist/wa-sqlite-async.mjs'] },
   plugins: [react(), tailwindcss(), {
