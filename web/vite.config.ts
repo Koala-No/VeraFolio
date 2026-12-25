@@ -62,6 +62,7 @@ export default defineConfig({
           if (/\.(woff2|svg)$/.test(file) || file === 'apple-touch-icon.png')
             include(dir + '/' + file, readFileSync('public/' + dir + '/' + file))
         }
+        this.emitFile({ type: 'asset', fileName: 'LICENSE', source: readFileSync('../LICENSE') })
         this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify({ version: appVersion }) })
         const manifest = JSON.stringify(files)
         const version = createHash('sha256').update(manifest).digest('hex')
