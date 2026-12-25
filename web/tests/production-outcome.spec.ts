@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { openPane, openStudyTool, openSettings } from './nav'
+import { pick, openPane, openStudyTool, openSettings } from './nav'
 
 test('review a personal quiz, check the source and dispute its answer key offline', async ({ page, context }, info) => {
   const button = (name: string) => page.getByRole('button', { name, exact: true })
@@ -18,6 +18,8 @@ test('review a personal quiz, check the source and dispute its answer key offlin
   const text = '正方形的面积等于边长的平方。边长由 3 厘米变成 6 厘米，面积由 9 平方厘米变成 36 平方厘米。'
   await page.getByLabel('资料正文').fill(text)
   await button('导入文字').click()
+  await expect(page.getByRole('heading', {name:/面积与边长/}).first()).toBeVisible()
+  await openPane(page, '资料与目录')
   await expect(button('面积与边长 共 1 页')).toBeVisible()
   await openPane(page, '学习主区')
   await page.getByText('从本页录入试题').click()
@@ -25,7 +27,7 @@ test('review a personal quiz, check the source and dispute its answer key offlin
   const prompt = '正方形的边长变为原来的 2 倍，面积变为原来的几倍？'
   await form.getByLabel('题干').fill(prompt)
   await form.getByLabel('四个选项').fill('2 倍\n4 倍\n6 倍\n8 倍')
-  await form.getByLabel('标准答案').selectOption('B')
+  await pick(form.getByLabel('标准答案'), 'B')
   await form.getByRole('checkbox').check()
   await button('确认录入').click()
   await expect(form.getByLabel('题干')).toHaveValue('')
@@ -56,7 +58,7 @@ test('review a personal quiz, check the source and dispute its answer key offlin
   await button('收起原文').click()
   await button('提出异议').press('Enter')
   await expect(question).toContainText('异议处理中，暂不计分')
-  await expect(question.getByLabel('更正答案')).toHaveValue('')
+  await expect(question.getByLabel('更正答案')).toHaveAttribute('value', '')
   await expect(question.getByRole('option', { name: 'B · 4 倍' })).toHaveCount(0)
   await capture('dispute')
   await button('撤回异议').press('Enter')
@@ -66,7 +68,7 @@ test('review a personal quiz, check the source and dispute its answer key offlin
   await button('外观').click()
   await button('深色').click()
   await button('通用').click()
-  await page.getByLabel('界面语言').selectOption('en-US')
+  await pick(page.getByLabel('界面语言'), 'en-US')
   await page.keyboard.press('Escape')
   await openPane(page, 'Insights')
   const english = page.getByRole('region', { name: 'Submission summary' })

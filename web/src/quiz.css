@@ -304,7 +304,7 @@
   .sprint svg { width: 16px; height: 16px; stroke-width: 1.7; }
   .sprint details[open] summary svg { transform: rotate(180deg); }
   .sprint form { padding-block: 8px; }
-  .sprint select, .sprint input[type="number"] {
+  .sprint .vf-combobox, .sprint input[type="number"] {
     border: 1px solid var(--border-strong);
     border-radius: var(--radius-ctrl);
     padding: 6px 8px;
@@ -312,7 +312,7 @@
   }
   .sprint input[type="number"] { width: 76px; flex: none; }
   .sprint input[type="checkbox"], .quiz-sheet input[type="checkbox"] { accent-color: var(--accent); }
-  .sprint select { width: 100%; }
+  .sprint .vf-combobox { width: 100%; }
   .sprint form button { justify-self: end; background: var(--bg-hover); }
   .sprint-plan footer { justify-content: end; }
   .sprint-plan footer p { margin-right: auto; }
@@ -335,6 +335,6 @@
     .question-tools { column-gap: 4px; }
     .question-tools > button, .question-tools .ink-toggle { padding-inline: 3px; gap: 3px; font-size: 13px; }
     .sprint-plan footer p { width: 100%; }
-    .sprint select, .sprint input[type="number"] { font-size: 16px; }
+    .sprint .vf-combobox, .sprint input[type="number"] { font-size: 16px; }
   }
 }

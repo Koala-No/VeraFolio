@@ -1,6 +1,7 @@
+import { Combobox } from './Popover'
 import { fieldRadius } from './fieldRadius'
 import { useLanguage, type Translate } from './language'
-import { Eye, ImagePlus, Shield } from 'lucide-react'
+import { Eye, ImagePlus } from 'lucide-react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useContext, useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react'
 import { createPortal } from 'react-dom'
@@ -57,7 +58,7 @@ export function Consent({ space }: { space: Workbench }) {
   return (
     <div className="om-panel-card">
       <div className="om-section-header flex-wrap">
-        <span className="om-section-title"><Shield aria-hidden />{t('空间级外发授权', 'Sharing consent')}</span>
+        <span className="om-section-title">{t('空间级外发授权', 'Sharing consent')}</span>
         <span
           aria-live="polite"
           className={space.outbound_consent ? 'om-badge om-badge-ok' : 'om-muted-note'}
@@ -102,7 +103,7 @@ function TutorSession({ space, task, prefill, doubt, topic, draft, setDraft, con
   setDraft: (text: string) => void
 }) {
   const { t, output } = useLanguage()
-  const controls = useChatControls(space.id)
+  const controls = useChatControls(space.id, configure)
   const { role, mode, webSearch } = controls
   const images = useChatAttachments()
   const imageFile = useRef<HTMLInputElement>(null)
@@ -337,12 +338,12 @@ function TutorSession({ space, task, prefill, doubt, topic, draft, setDraft, con
               <button type="button" aria-label={t('添加图片','Add images')} title={t('添加图片','Add images')}
                 onClick={() => imageFile.current!.click()}><ImagePlus aria-hidden/></button>
             </>}
-            {composer && space.material_space && <select aria-label={t('提问范围','Source scope')} value={sourceScope}
-              disabled={pending} onChange={event => { setSourceScope(event.target.value); resetConversation() }}>
-              <option value="unit">{t('当前内容','Current passage')}</option>
-              <option value="document">{t('整份文件','This file')}</option>
-              <option value="workspace">{t('学习范围内检索','Search study scope')}</option>
-            </select>}
+            {composer && space.material_space && <Combobox aria-label={t('提问范围','Source scope')} value={sourceScope}
+              onChange={value => { setSourceScope(value); resetConversation() }} options={[
+                {value:'unit',label:t('当前内容','Current passage')},
+                {value:'document',label:t('整份文件','This file')},
+                {value:'workspace',label:t('学习范围内检索','Search study scope')},
+              ]} />}
             {chat && controls.modePicker}
             {controls.modelPicker}
             {chat && controls.searchToggle}

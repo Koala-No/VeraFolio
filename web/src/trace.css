@@ -57,7 +57,7 @@
   .om-trace-dialog .om-trace-code textarea { height: 30dvh; }
 }
 .om-trace label { min-width: 0; color: var(--ink-muted); font-size: 13px; }
-.om-trace :is(select, input:not([type=checkbox], [type=range]), textarea) {
+.om-trace :is(.vf-combobox, input:not([type=checkbox], [type=range]), textarea) {
   display: block;
   width: 100%;
   min-width: 0;
@@ -68,7 +68,21 @@
   font-size: 14px;
   background: var(--bg-surface);
 }
-.om-runtime select { flex: 1; }
+.om-runtime .vf-combobox { flex: 1; }
+.vf-python {
+  display: flex;
+  flex: 1 0 100%;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 12px;
+  min-width: 0;
+  border: 1px solid var(--card-edge);
+  border-radius: var(--radius-card);
+  background: var(--bg-sidebar);
+}
+.vf-python p { flex-basis: 100%; overflow-wrap: anywhere; font-size: 13px; }
+.vf-python button { flex: 1 0 auto; padding-inline: 10px; }
+.vf-python [role=alert] { color: var(--status-err-fg); }
 .om-trace-run { display: flex; align-items: end; gap: 8px; flex-wrap: wrap; }
 .om-trace-run label { flex: 1 1 120px; }
 .om-trace-run button { flex: 1 0 auto; }

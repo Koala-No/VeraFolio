@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { programs } from './tracePrograms'
-import { openPane, openRightTab, openSettings } from './nav'
+import { pick, openPane, openRightTab, openSettings } from './nav'
 
 test('edit C/C++ alongside live arrays and links, replay a change and locate errors', async ({ page }, info) => {
   await page.goto('/')
@@ -41,7 +41,7 @@ test('edit C/C++ alongside live arrays and links, replay a change and locate err
   await page.keyboard.press('Escape')
   await expect(view).toHaveCount(0)
   await expect(button('展开编辑器')).toBeFocused()
-  await page.getByLabel('执行环境').selectOption('local-python')
+  await pick(page.getByLabel('执行环境'), 'local-python')
   await expect(code).toHaveValue('a = 1\nb = 2\nprint(a + b)')
 })
 
@@ -68,7 +68,7 @@ test('the keyboard stays on playback when stepping past either end', async ({ pa
 test('long values stay readable in the English trace and fit the active pane', async ({ page }) => {
   await page.goto('/')
   await openSettings(page)
-  await page.getByLabel('界面语言').selectOption('en-US')
+  await pick(page.getByLabel('界面语言'), 'en-US')
   await page.keyboard.press('Escape')
   await openPane(page, 'Insights')
   await page.getByText('Execution trace', { exact: true }).click()
@@ -102,7 +102,7 @@ test('step through a link, sketch a prediction and inspect the mismatch', async 
   await next.press('ArrowRight')
   await expect(frame.locator('[aria-current=step]')).toContainText('tail = Node')
   await frame.getByLabel('预测下一步指针').check()
-  await frame.getByLabel('预测指针', {exact: true}).selectOption('n1.next')
+  await pick(frame.getByLabel('预测指针', {exact: true}), 'n1.next')
   const graph = frame.getByRole('img', { name: '堆节点与指针' })
   const node = graph.locator('[data-node=n1]')
   await node.scrollIntoViewIfNeeded()
@@ -117,7 +117,7 @@ test('step through a link, sketch a prediction and inspect the mismatch', async 
   await expect(frame.getByText(/预测不符/)).toContainText('n1.next → n2')
   await expect(graph.locator('[data-change=true]')).toHaveCount(1)
   await frame.getByRole('button', { name: '上一步' }).click()
-  await frame.getByLabel('预测目标').selectOption('n2')
+  await pick(frame.getByLabel('预测目标'), 'n2')
   await next.click()
   await expect(frame.getByText(/预测正确/)).toBeVisible()
   await frame.screenshot({ path: info.outputPath('trace.png') })

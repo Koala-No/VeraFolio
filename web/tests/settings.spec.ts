@@ -1,4 +1,4 @@
-import { openPane, openSettings } from './nav'
+import { pick, openPane, openSettings } from './nav'
 import { expect, test } from '@playwright/test'
 
 test('hub readiness uses the managed provider and respects the independent language controls', async ({ page, request }) => {
@@ -8,10 +8,10 @@ test('hub readiness uses the managed provider and respects the independent langu
   try {
     const doc = await request.post(path + '/documents', { data: { name: '讲义', text: '经纬线\n经线连接南北两极。' } })
     expect(doc.ok()).toBeTruthy()
-    await page.goto('/?space=' + id)
+    await page.goto('/space/' + id)
     await openSettings(page)
     const drawer = page.getByRole('region', { name: '个人设置' })
-    await drawer.getByLabel('界面语言').selectOption('en-US')
+    await pick(drawer.getByLabel('界面语言'), 'en-US')
     const panel = page.getByRole('region', { name: 'Personal settings' })
     await panel.getByRole('button', { name: 'Readiness' }).click()
     const statuses = panel.getByRole('list', { name: 'Capability readiness' })
@@ -27,7 +27,7 @@ test('hub readiness uses the managed provider and respects the independent langu
     await page.keyboard.press('Escape')
     await openPane(page, 'Study')
     const tutor = page.getByRole('region', { name: 'AI tutor' })
-    await tutor.getByLabel('Use model').selectOption('task')
+    await pick(tutor.getByLabel('Use model'), 'task')
     await tutor.getByLabel('Ask the tutor').fill('经线连接哪里？')
     const outbound = page.waitForRequest('**/tutor/preview')
     await tutor.getByRole('button', { name: 'Preview request' }).click()

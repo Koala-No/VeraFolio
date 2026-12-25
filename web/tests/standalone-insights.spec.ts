@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { chooseStudyMode, openPane } from './nav'
+import { pick, chooseStudyMode, openPane } from './nav'
 import type { SyncEnvelope } from '../src/syncEngine'
 
 test('source and teaching examples open independently without starting generation', async ({ page }) => {
@@ -23,7 +23,7 @@ test('English quiz review labels every slot and wraparound step in the example',
   await page.goto('/')
   await openPane(page, '资料与目录')
   await page.getByRole('button', { name: '设置', exact: true }).first().click()
-  await page.getByLabel('界面语言').selectOption('en-US')
+  await pick(page.getByLabel('界面语言'), 'en-US')
   await page.keyboard.press('Escape')
   await chooseStudyMode(page, 'Quiz now')
   await page.getByLabel('Batch answers').fill('A,B?,A,?,D')
@@ -196,7 +196,7 @@ test('a unit diagram syncs without model settings and document purge beats an ol
     await localRequest('/' + other + '/documents', 'POST', lesson)
     return { id, other, doc: doc.id }
   }, path)
-  await page.goto('/?space=' + id)
+  await page.goto('/space/' + id)
   await connect(page)
   await openPane(page, '解析与进度')
   const panel = page.getByRole('tabpanel')
@@ -207,13 +207,13 @@ test('a unit diagram syncs without model settings and document purge beats an ol
   await panel.getByRole('button', { name: '重新生成' }).click()
   await expect(panel.getByRole('button', { name: '仅发送本次' })).toBeVisible()
   const switcher = page.getByLabel('切换学习空间')
-  await switcher.selectOption(other)
+  await pick(switcher, other)
   await expect(switcher).toHaveValue(other)
   await openPane(page, '解析与进度')
   await expect(panel.getByRole('button', { name: '生成 AI 解析与配套图示' })).toBeEnabled()
   await expect(panel.getByRole('button', { name: '仅发送本次' })).toHaveCount(0)
   await expect(panel).not.toContainText(content.summary)
-  await switcher.selectOption(id)
+  await pick(switcher, id)
   await expect(switcher).toHaveValue(id)
   await openPane(page, '解析与进度')
   await expect(panel).toContainText(content.summary)

@@ -1,0 +1,34 @@
+:root[data-theme=glass] #root {
+  background: linear-gradient(124deg, #e5eefb, #f1f9fb 55%, #d8f2ec);
+}
+
+:root[data-theme=glass][data-native-glass],
+:root[data-theme=glass][data-native-glass] :is(body, #root),
+:root[data-theme=glass] :is(main.om-workspace, .om-topbar-wrap, .om-home-row) {
+  background: transparent;
+}
+
+:root[data-theme=glass] :is(#home-sidebar, .om-pane-left, .om-pane-right, .om-topbar, .om-mobile-switcher) {
+  background: color-mix(in srgb, var(--bg-surface) 57%, transparent);
+  backdrop-filter: blur(20px) saturate(160%);
+}
+
+:root[data-theme=glass] :is(.om-pane-footer, .om-topbar-banner, .om-home-row, .om-topbar-left) {
+  background: transparent;
+}
+
+:root[data-theme=glass] :is(.om-pane-center, .vf-home > main) {
+  background: var(--bg-surface);
+  border-radius: 16px;
+  box-shadow: 0 0 0 1px var(--control-edge), var(--card-shadow);
+  margin: 8px;
+  isolation: isolate;
+}
+:root[data-theme=glass] .om-focus-inner { background-color: var(--reader-paper, var(--bg-surface)); }
+@media (max-width: 640px) {
+  :root[data-theme=glass] :is(.om-pane-center, .vf-home > main) { margin: 4px; }
+}
+@media (prefers-reduced-transparency: reduce), (forced-colors: active) {
+  :root[data-theme=glass] :is(#home-sidebar, .om-pane-left, .om-pane-right, .om-topbar, .om-mobile-switcher),
+  .vf-popover:popover-open { background: var(--bg-surface); backdrop-filter: none; }
+}

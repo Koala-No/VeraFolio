@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { chooseStudyMode, openPane, openRightTab } from './nav'
+import { pick, chooseStudyMode, openPane, openRightTab } from './nav'
 
 test('two live passages can be compared and locked in this space, then excluded or removed', async ({
   page,
@@ -10,7 +10,7 @@ test('two live passages can be compared and locked in this space, then excluded 
   const url = '/api/spaces/' + id
   try {
     await request.post(url + '/documents', { data: { name: '教材', text: 'rear 指向队尾元素。' } })
-    await page.goto('/?space=' + id)
+    await page.goto('/space/' + id)
     const conflict = page.getByRole('region', { name: '教材约定冲突' })
     await expect(conflict).toHaveCount(0)
     await openPane(page, '资料与目录')
@@ -186,7 +186,7 @@ test('withdraw or correct a dispute without replacing the original choice or fir
     await expect(answer).toBeVisible()
     if (page.viewportSize()!.width === 360)
       expect((await answer.boundingBox())!.height).toBeGreaterThanOrEqual(44)
-    await answer.selectOption('B')
+    await pick(answer, 'B')
     const correct = first.getByRole('button', { name: '确认更正' })
     await correct.scrollIntoViewIfNeeded()
     await page.screenshot({ path: info.outputPath('confirm-correction.png') })
@@ -213,7 +213,7 @@ test('withdraw or correct a dispute without replacing the original choice or fir
     const previous = first.getByRole('group', { name: '往期作答' }).last()
     await expect(previous).toContainText('所选答案 B')
     await previous.getByRole('button', { name: '提出异议' }).click()
-    await previous.getByLabel('更正答案').selectOption('A')
+    await pick(previous.getByLabel('更正答案'), 'A')
     await previous.getByRole('button', { name: '确认更正' }).click()
     await expect(previous).toContainText('答案更正记录 A → B → A')
 

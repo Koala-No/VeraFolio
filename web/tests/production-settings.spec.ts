@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { openDataManagement, openPane } from './nav'
+import { pick, openDataManagement, openPane } from './nav'
 
 test.use({ hasTouch: true, reducedMotion: 'reduce' })
 
@@ -40,7 +40,6 @@ test('Two accounts at the same URL switch independently and a failed probe never
   await button('检查并保存').click()
   await expect(service('个人账号')).toContainText('当前使用')
   await page.reload()
-  await button('模型设置').click()
   await service('课程账号').getByRole('button',{name:'切换使用'}).click()
   await expect(label('主模型')).toHaveValue('reader')
   await expect(label('API 密钥')).toHaveValue('')
@@ -57,7 +56,7 @@ test('Two accounts at the same URL switch independently and a failed probe never
 })
 
 test('Every service offers a working shortcut even when ready', async ({ page }, info) => {
-  const settings = page.getByRole('region', {name: '个人设置'})
+  const settings = page.getByRole('dialog', {name: '个人设置'})
   const button = (name: string) => settings.getByRole('button', {name, exact:true})
   const matrix = settings.getByRole('list', {name:'能力就绪矩阵'})
   const row = (name: string) => matrix.getByRole('listitem').filter({hasText:name})
@@ -67,11 +66,15 @@ test('Every service offers a working shortcut even when ready', async ({ page },
   await status.click()
   const services = matrix.getByRole('listitem')
   await expect(services).toHaveCount(8)
-  for (const service of await services.all()) await expect(service.getByRole('button').first()).toBeEnabled()
+  for (const service of await services.all()) {
+    await expect(service.getByRole('button').first()).toBeEnabled()
+    await service.getByRole('button', {name:'检测环境'}).click()
+    await expect(service.getByRole('status')).toContainText('已检查配置')
+  }
   await page.screenshot({path: info.outputPath('service-actions.png')})
   await row('阅读与解析').getByRole('button', {name:'阅读设置'}).click()
   await expect(settings.getByLabel('字号')).toBeFocused()
-  await settings.getByLabel('纸张颜色').selectOption('mint')
+  await pick(settings.getByLabel('纸张颜色'), 'mint')
   await status.click()
   await row('向量检索').getByRole('button', {name:'设置检索'}).click()
   await expect(settings.getByRole('heading', {name:'向量数据库'})).toBeVisible()
@@ -103,7 +106,7 @@ test('Every service offers a working shortcut even when ready', async ({ page },
   await row('跨设备同步').getByRole('button', {name:'WebDAV / S3'}).click()
   await expect(settings.getByLabel('存储类型')).toBeFocused()
   await button('外观').click()
-  await expect(settings.getByLabel('纸张颜色')).toHaveValue('mint')
+  await expect(settings.getByLabel('纸张颜色')).toHaveAttribute('value', 'mint')
 })
 
 test('Language controls distinguish interface and replies during rapid changes', async ({ page }, info) => {
@@ -114,33 +117,34 @@ test('Language controls distinguish interface and replies during rapid changes',
   const ui = page.getByRole('combobox', { name: /界面语言|Interface language/ })
   const replies = page.getByRole('combobox', { name: /模型输出语言|Model output language/ })
   const goal = page.getByRole('textbox', { name: '学习目标', exact: true })
-  for (const field of [ui, goal]) {
+  for (const field of [goal]) {
     await expect.poll(() => field.evaluate(el => {
       const { width, height } = el.getBoundingClientRect()
       return parseFloat(getComputedStyle(el).borderRadius) / Math.min(width, height)
     })).toBeCloseTo(0.25, 3)
   }
-  await expect(ui.locator('option:checked')).toHaveText('简体中文界面')
-  await expect(replies.locator('option:checked')).toHaveText('用简体中文回答')
+  await expect(ui).toHaveText('简体中文界面')
+  await expect(replies).toHaveText('用简体中文回答')
+  await replies.scrollIntoViewIfNeeded()
   await page.screenshot({path: info.outputPath('languages.png')})
   await ui.dblclick()
-  await ui.selectOption('en-US')
-  await replies.selectOption('en-US')
-  await ui.selectOption('zh-CN')
-  await expect(ui).toHaveValue('zh-CN')
-  await expect(replies).toHaveValue('en-US')
+  await expect(page.getByRole('listbox')).toHaveCount(0)
+  await pick(ui, 'en-US')
+  await pick(replies, 'en-US')
+  await pick(ui, 'zh-CN')
+  await expect(ui).toHaveAttribute('value', 'zh-CN')
+  await expect(replies).toHaveAttribute('value', 'en-US')
   await expect(replies).toBeInViewport({ratio: 1})
   await page.reload()
-  await button('模型设置').click()
-  await button('通用').click()
-  await expect(page.getByRole('combobox')).toHaveCount(2)
-  await expect(ui).toHaveValue('zh-CN')
-  await expect(replies).toHaveValue('en-US')
+  await expect(page.getByRole('dialog', {name: '个人设置'})).toBeVisible()
+  await expect(page.getByRole('dialog', {name:'个人设置'}).getByRole('combobox')).toHaveCount(2)
+  await expect(ui).toHaveAttribute('value', 'zh-CN')
+  await expect(replies).toHaveAttribute('value', 'en-US')
 })
 
 test('Source search and home open the vector database for the chosen space only', async ({ page }, info) => {
   const button = (name: string) => page.getByRole('button', { name, exact: true })
-  const settings = page.getByRole('region', {name: '个人设置'})
+  const settings = page.getByRole('dialog', {name: '个人设置'})
   const index = settings.getByRole('region', {name: '检索索引'})
   const backend = index.getByLabel('向量数据库')
   const probes: string[] = []
@@ -163,10 +167,12 @@ test('Source search and home open the vector database for the chosen space only'
       await page.locator('input[data-import]').setInputFiles({
         name:'光学.md', mimeType:'text/markdown', buffer: Buffer.from('只有折射空间有这段文字。'),
       })
+      await expect(page.getByRole('heading',{name:/光学/}).first()).toBeVisible()
+      await openPane(page, '资料与目录')
       await button('搜索资料').click()
       await page.getByLabel('追问资料').fill('折射角')
       await button('向量数据库').click()
-      await expect(backend).toHaveValue('sqlite')
+      await expect(backend).toHaveAttribute('value', 'sqlite')
       await expect(index).toContainText('共 1 份资料')
       await expect(backend).toBeInViewport({ratio:1})
       await button('关闭设置').click()
@@ -178,23 +184,23 @@ test('Source search and home open the vector database for the chosen space only'
   await button('模型设置').click()
   await button('向量数据库').click()
   const scope = settings.getByLabel('检索空间')
-  await expect(scope).toHaveValue('')
-  await scope.selectOption({ label: '物理 · 折射' })
-  await backend.selectOption('qdrant')
+  await expect(scope).toHaveAttribute('value', '')
+  await pick(scope, { label: '物理 · 折射' })
+  await pick(backend, 'qdrant')
   await settings.getByLabel('Qdrant 地址').fill('https://vectors.invalid')
   await button('应用检索设置').click()
   await button('重建索引').click()
   await expect(index.getByRole('blockquote')).toHaveText('只有折射空间有这段文字。')
-  await scope.selectOption({ label: '物理 · 反射' })
-  await expect(backend).toHaveValue('sqlite')
+  await pick(scope, { label: '物理 · 反射' })
+  await expect(backend).toHaveAttribute('value', 'sqlite')
   await expect(index).toContainText('共 0 份资料')
   await expect(settings.getByText('授权并重建')).toHaveCount(0)
   await expect(settings).not.toContainText('只有折射空间有这段文字。')
   await page.screenshot({path:info.outputPath('database.png')})
-  await scope.selectOption({ label: '物理 · 折射' })
-  await expect(backend).toHaveValue('qdrant')
+  await pick(scope, { label: '物理 · 折射' })
+  await expect(backend).toHaveAttribute('value', 'qdrant')
   await expect(button('重建索引')).toBeVisible()
-  await backend.selectOption('sqlite')
+  await pick(backend, 'sqlite')
   await expect(button('重建索引')).toHaveCount(0)
   await button('设置嵌入模型').click()
   await expect(settings.getByLabel('嵌入模型')).toBeFocused()
@@ -210,6 +216,13 @@ test('Data management waits before deletion and cancels on undo or leaving the p
   await page.getByLabel('当前章节').fill('光学')
   await button('创建并进入').click()
   await openDataManagement(page)
+  for (const [action, confirm] of [['清除此空间记忆', '确认清除'], ['清除全部记忆', '确认清除'], ['清空学习记录', '永久删除学习记录']]) {
+    await button(action).click()
+    await button(confirm).click()
+    await button('撤销').click()
+    await page.clock.fastForward(16000)
+    await expect(page.getByText('已撤销，数据未删除。')).toBeVisible()
+  }
   await button('删除当前空间').click()
   await button('永久删除空间').press('Enter')
   const undo = button('撤销')
@@ -240,7 +253,7 @@ test('Data management waits before deletion and cancels on undo or leaving the p
 test('settings stay readable by touch before and after importing a source', async ({ page }, info) => {
   test.slow()
   const button = (name: string) => page.getByRole('button', { name, exact: true })
-  const settings = page.getByRole('region', { name: /^(个人设置|Personal settings)$/ })
+  const settings = page.getByRole('dialog', { name: /^(个人设置|Personal settings)$/ })
   async function capture(name: string) {
     await page.evaluate(() => document.fonts.ready)
     const misses = await settings.locator('button, summary, select, textarea, input:not([type=checkbox], [type=file]), label:has(input:is([type=checkbox], [type=file]))')
@@ -287,7 +300,7 @@ test('settings stay readable by touch before and after importing a source', asyn
       await button('外观').tap()
       await button('深色').tap()
       await button('通用').tap()
-      await settings.getByLabel('界面语言').selectOption('en-US')
+      await pick(settings.getByLabel('界面语言'), 'en-US')
     }
     await expect(settings.getByLabel(t('模型输出语言', 'Model output language'))).toBeInViewport({ ratio: 1 })
     await shot('general')
@@ -301,7 +314,7 @@ test('settings stay readable by touch before and after importing a source', asyn
     await shot('providers')
     const index = settings.getByRole('region', { name: t('检索索引', 'Search index') })
     await expect(index).toContainText(t('共 1 份资料', '1 source'))
-    await index.getByLabel(t('向量数据库', 'Vector database')).selectOption('qdrant')
+    await pick(index.getByLabel(t('向量数据库', 'Vector database')), 'qdrant')
     await index.getByLabel(t('Qdrant 密钥', 'Qdrant key')).scrollIntoViewIfNeeded()
     await shot('index')
     await button(t('就绪度', 'Readiness')).tap()

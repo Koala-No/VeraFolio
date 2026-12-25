@@ -1,3 +1,4 @@
+import { Combobox } from './Popover'
 import { lessonText } from './lessonText'
 import { useLanguage, type Language } from './language'
 import { useMutation } from '@tanstack/react-query'
@@ -169,12 +170,10 @@ export function Sprint({
               )}
               <label>
                 {t('指定考点', 'Focus topic')}
-                <select name="focus" defaultValue={preview.variables?.focus}>
-                  <option value="">{t('按掌握状态', 'By mastery')}</option>
-                  {[...plan.covered, ...plan.deferred].map(({ topic }) => (
-                    <option key={topic} value={topic}>{lesson(topic)}</option>
-                  ))}
-                </select>
+                <Combobox name="focus" defaultValue={preview.variables?.focus} options={[
+                  {value:'',label:t('按掌握状态','By mastery')},
+                  ...[...plan.covered,...plan.deferred].map(({topic})=>({value:topic,label:lesson(topic)})),
+                ]} />
               </label>
               <p>{t('勾选重要考点，修改预计分钟数。', 'Mark important topics and adjust estimated minutes.')}</p>
               {[...plan.covered, ...plan.deferred].map(({ topic, minutes }) => (

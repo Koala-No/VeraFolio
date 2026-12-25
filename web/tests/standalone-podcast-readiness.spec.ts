@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { openPane, openStudyTool, openRightTab, openSettings } from './nav'
+import { pick, openPane, openStudyTool, openRightTab, openSettings } from './nav'
 
 test('A hub voice applies to its output language and the script already on screen', async ({page}) => {
   await page.goto('/')
@@ -59,8 +59,8 @@ test('A hub voice applies to its output language and the script already on scree
   await expect(button('下载 MP3')).toBeEnabled()
   await expect(button('导出脚本')).toBeEnabled()
   await openSettings(page)
-  await page.getByLabel('模型输出语言').selectOption('zh-CN')
-  await page.getByLabel('界面语言').selectOption('en-US')
+  await pick(page.getByLabel('模型输出语言'), 'zh-CN')
+  await pick(page.getByLabel('界面语言'), 'en-US')
   await button('Readiness').click()
   const english = page.getByRole('list',{name:'Capability readiness'}).getByRole('listitem').filter({hasText:'Review podcast'})
   await expect(english).toContainText(/Local fallback.*zh-CN/)

@@ -45,7 +45,7 @@ test('a saved draft survives closing, reopening a space and reloading without a 
   await page.getByLabel('批量作答').fill('?,?')
   await expect(page.getByRole('navigation', { name: '测验题号' })).toContainText('已保存')
   const link = page.url()
-  expect(new URL(link).searchParams.get('space')).toBeTruthy()
+  expect(new URL(link).pathname.split('/')[2]).toBeTruthy()
   await page.close()
   page = await context.newPage()
   await page.goto(link)

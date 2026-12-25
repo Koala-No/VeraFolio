@@ -12,7 +12,7 @@ export function sevenChoices(text: string): string[] | undefined {
   if (/七选五|7\s*选\s*5/.test(source)) return ['1','2','3','4','5']
 }
 
-export function sevenKey(text: string, numbers = sevenChoices(text)) {
+export function sevenKey(text: string, numbers = sevenChoices(text), metadata = text) {
   const empty = ['', '', '', '', '']
   if (!numbers) return empty
   const body = text.split(/^#{1,6}[ \t]*(?:(?:参考|官方)?答案|answer(?: key)?)[ \t]*[：:]?/im)[1]
@@ -21,7 +21,7 @@ export function sevenKey(text: string, numbers = sevenChoices(text)) {
   const sequence = raw.replace(/[\s,，、;；]/g,'')
   if (/^[A-G]{5}$/.test(sequence) && new Set(sequence).size === 5) return [...sequence]
   if (/^[A-G]$/.test(sequence)) {
-    const number = /^(?:题号|question_number):[ \t]*["']?(\d{1,3})/im.exec(text)?.[1] || /#q(\d{1,3})\b/i.exec(text)?.[1]
+    const number = /^(?:题号|question_number):[ \t]*["']?(\d{1,3})/im.exec(metadata)?.[1] || /#q(\d{1,3})\b/i.exec(metadata)?.[1]
     return numbers.map(n => Number(n) === Number(number) ? sequence : '')
   }
   const keyed = [...raw.matchAll(/(\d{1,3})[.、:：)）\s]*([A-G])\b/g)]

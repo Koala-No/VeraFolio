@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { openStudyActions, openPane, openSettings } from './nav'
+import { pick, openStudyActions, openPane, openSettings } from './nav'
 
 const paintedPixels = (element: Element) => (element as HTMLCanvasElement).toDataURL()
 
@@ -93,7 +93,7 @@ test('widget controls follow the selected palette independently of the device an
   await widget.getByRole('checkbox').check()
   await expect(widget.locator('output')).toHaveText('32')
   await page.getByRole('button', { name: '阅读设置' }).first().click()
-  await page.getByLabel('纸张颜色').selectOption('mint')
+  await pick(page.getByLabel('纸张颜色'), 'mint')
   await page.emulateMedia({ colorScheme: 'light' })
   for (const [theme, color, background] of [
     ['深色', 'rgb(250, 249, 245)', 'rgb(32, 32, 30)'],
@@ -165,7 +165,7 @@ test('changing interface language keeps live diagrams and the author’s own lab
   await svg.getByRole('button', { name: '放大' }).click()
   await widget.getByLabel('边长').press('ArrowRight')
   await openSettings(page)
-  await page.getByLabel('界面语言').selectOption('en-US')
+  await pick(page.getByLabel('界面语言'), 'en-US')
   await page.keyboard.press('Escape')
   await openPane(page, 'Study')
   await expect(widget.locator('html')).toHaveAttribute('lang', 'en-US')

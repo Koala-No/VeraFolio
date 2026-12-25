@@ -1,4 +1,4 @@
-import { chooseStudyMode, openSettings, openPane } from './nav'
+import { pick, chooseStudyMode, openSettings, openPane } from './nav'
 import { expect, test, type Locator } from '@playwright/test'
 
 async function checkTools(surface: Locator, tools: string[]) {
@@ -13,8 +13,12 @@ async function checkTools(surface: Locator, tools: string[]) {
     expect(box.top).toBe(boxes[0].top)
   }
   const page = (await surface.locator('canvas').boundingBox())!
-  expect(page.y - boxes[0].bottom).toBeGreaterThanOrEqual(0)
-  expect(page.y - boxes[0].bottom).toBeLessThanOrEqual(12)
+  const status = (await surface.locator('.ink-mode').boundingBox())!
+  expect(status.y).toBeGreaterThanOrEqual(boxes[0].bottom)
+  expect(status.y - boxes[0].bottom).toBeLessThanOrEqual(12)
+  const gap = page.y - status.y - status.height
+  expect(gap).toBeGreaterThanOrEqual(0)
+  expect(gap).toBeLessThanOrEqual(12)
   if (surface.page().viewportSize()!.width === 360) {
     expect(boxes[0].left).toBe(page.x)
     expect(boxes.at(-1).right).toBe(page.x + page.width)
@@ -28,13 +32,13 @@ test('Passage ink tools share one line before the text in both languages', async
   await ink.getByRole('button', { name: '手写批注' }).press('Enter')
   await checkTools(ink, ['滚动', '钢笔', '荧光笔', '橡皮', '手指书写', '撤销'])
   await openSettings(page)
-  await page.getByLabel('界面语言').selectOption('en-US')
+  await pick(page.getByLabel('界面语言'), 'en-US')
   await page.keyboard.press('Escape')
   await openPane(page, 'Study')
   const passage = page.getByRole('group', { name: 'Passage ink' })
   await checkTools(passage, ['Scroll', 'Pen', 'Highlight', 'Eraser', 'Finger drawing', 'Undo'])
   await passage.getByRole('button', { name: 'Highlight' }).press('Enter')
-  await expect(passage.getByText('Highlight · Finger drawing off')).toBeVisible()
+  await expect(passage.getByText('Highlight · Mouse and pen only')).toBeVisible()
   await page.screenshot({ path: test.info().outputPath('passage.png') })
 })
 

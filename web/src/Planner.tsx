@@ -1,6 +1,7 @@
+import { Combobox } from './Popover'
 import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Archive, ArrowLeft, ArrowRight, CalendarClock, Circle, CircleCheck, CircleDashed, Download, Pencil, Plus, RotateCcw, X } from 'lucide-react'
+import { Archive, ArrowLeft, ArrowRight, Download, Pencil, Plus, RotateCcw } from 'lucide-react'
 import { saveFile } from './saveFile'
 import { fileLabel } from './filePrivacy'
 import { QuestionChoices } from './Quiz'
@@ -65,19 +66,16 @@ function Book({data,save,start}:{data:StudyPlan;save:Save;start:(entries:Mistake
   const [filter,setFilter] = useState('all')
   const [conquered,setConquered] = useState(false)
   const [name,setName] = useState('')
-  const options = <>
-    <option value="">{t('未分类','Uncategorized')}</option>
-    {data.categories.map(c=><option key={c.id} value={c.id}>{c.title}</option>)}
-  </>
+  const options = [{value:'', label:t('未分类','Uncategorized')},
+    ...data.categories.map(c=>({value:c.id,label:c.title}))]
   const entries = data.mistakes.filter(m => m.conquered === conquered && (filter === 'all' || m.category === filter))
   return <>
     <div className="vf-book-tools">
       <div className="vf-row vf-filter">
         <button aria-pressed={!conquered} onClick={()=>setConquered(false)}>{t('复习中','Active')}</button>
         <button aria-pressed={conquered} onClick={()=>setConquered(true)}>{t('已攻克','Conquered')}</button>
-        {!server && <select aria-label={t('筛选分类','Filter by category')} value={filter} onChange={e=>setFilter(e.target.value)}>
-          <option value="all">{t('全部分类','All categories')}</option>{options}
-        </select>}
+        {!server && <Combobox aria-label={t('筛选分类','Filter by category')} value={filter} onChange={setFilter}
+          options={[{value:'all',label:t('全部分类','All categories')}, ...options]} />}
       </div>
       {!server && <details className="vf-categories">
         <summary>{t('管理分类','Manage categories')}</summary>
@@ -104,8 +102,8 @@ function Book({data,save,start}:{data:StudyPlan;save:Save;start:(entries:Mistake
         </div>
         <div><QuestionText text={m.question.prompt}/></div>
         <div className="vf-row">
-          {!server && <select aria-label={t('题目分类','Category')} value={m.category}
-            onChange={e=>save({kind:'file',id:m.id,value:e.target.value})}>{options}</select>}
+          {!server && <Combobox aria-label={t('题目分类','Category')} value={m.category}
+            onChange={value => save({kind:'file',id:m.id,value})} options={options} />}
           {!conquered && <button className="vf-action" onClick={()=>start([m])}><RotateCcw aria-hidden/>{t('重做','Retry')}</button>}
           <button onClick={()=>save({kind:'conquered',id:m.id,value:!conquered})}>
             {conquered ? t('恢复复习','Resume reviews') : t('标为已攻克','Mark conquered')}
@@ -166,10 +164,10 @@ export function Planner({space,queue,setQueue}:{space:string;queue:string[]|null
     {open && <div className="vf-row vf-plan-heading">
       <h1>{current ? current.reason === 'wrong' ? t('错题重练','Retry mistakes') : t('独立复习', 'Review independently') : title}</h1>
       {!current && !due.length && <span>{dueLabel}</span>}
-      <button aria-label={t('关闭计划','Close plan')} onClick={()=>setQueue(null)}><X aria-hidden/></button>
+      <button onClick={()=>setQueue(null)}><ArrowLeft aria-hidden/>{t('返回学习工具','Back to tools')}</button>
     </div>}
     {!current && due.length > 0 && <div className="vf-row vf-due">
-      <CalendarClock aria-hidden/>
+
       <strong>{dueLabel}</strong>
       <button className="primary" disabled={mutation.isPending} onClick={()=>start(due)}>{t('开始复习','Start review')}<ArrowRight aria-hidden/></button>
     </div>}
@@ -308,15 +306,13 @@ function Board({data,save}:{data:StudyPlan;save:Save}) {
     }
   },[focus])
   const labels = {todo:t('待办','To do'),doing:t('进行中','In progress'),done:t('已完成','Done')}
-  const icons = {todo:Circle,doing:CircleDashed,done:CircleCheck}
   const archived = data.tasks.filter(task=>task.archived)
   return <>
     <TaskForm save={save}/>
     <div className="vf-board">{lanes.map((lane,i)=>{
       const cards = data.tasks.filter(task=>!task.archived && task.lane === lane)
-      const Icon = icons[lane]
       return <section key={lane} aria-label={labels[lane]}>
-        <h3><Icon aria-hidden/>{labels[lane]} <span>{cards.length}</span></h3>
+        <h3>{labels[lane]} <span>{cards.length}</span></h3>
         {cards.map(task=>{
           const {id,title,date} = task
           const move = (value:Lane | 1 | -1)=>save({kind:'lane',id,value},()=>setFocus(id))

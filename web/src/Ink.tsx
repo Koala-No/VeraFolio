@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ChevronDown, Eraser, Hand, Highlighter, NotebookPen, PenLine, PenTool, Pointer, Redo2, Trash2, Undo2, type LucideIcon } from 'lucide-react'
+import { type LucideIcon, ChevronDown, Eraser, Hand, Highlighter, NotebookPen, PenLine, PenTool, Pointer, Redo2, Trash2, Undo2 } from 'lucide-react'
 import { useContext, useId, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
 import { request, type Citation } from './api'
 import { useLanguage } from './language'

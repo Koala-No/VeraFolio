@@ -297,7 +297,7 @@ function cardsFor(space: Workspace): Card[] {
 }
 
 function retired(id: string) {
-  return /:(prefix|suffix)$/.test(id)
+  return /:(prefix|suffix|recall)$/.test(id)
 }
 
 function availableVariants(questions: LocalQuestion[], suspended: string[], attempts: Workspace['attempts']) {
@@ -339,12 +339,12 @@ function pool(space: Workspace) {
   const revisions = new Map(space.documents.map(doc => [doc.id, doc.question_revision]))
   if (!sample) for (const { citation, topic } of pages) {
     if (!citation || !markdown.test(citation.document) || !isQuestionFile(citation.page_text)) continue
-    const { prompt, options, answer, valid } = questionPage(citation.page_text)
+    const { prompt, options, answer, valid, reference } = questionPage(citation.page_text)
     if (!valid || !answer) continue
     const revision = revisions.get(citation.document_id!)
     const id = citation.document_id + (revision ? ':' + revision : '') + ':bank'
     originals.push({ id, topic, prompt, options, answer, citation, variant: false,
-      verification_status: 'unverified', explanation: '请对照原始题库核验参考答案。' })
+      verification_status: 'unverified', explanation: reference.split(/^## 解析\s*$/m)[1]?.trim() || '请对照原始题库核验参考答案。' })
   }
   const disputes = new Map<string, Dispute>()
   const topics = practiceTopics(originals)
@@ -530,7 +530,37 @@ function previewSprint(space: Workspace, request: SprintRequest) {
   return planSprint(estimates, state.personal_summary!, request)
 }
 
-async function study(space: Workspace, action: Action) {
+// Snapshot only the selected questions so replacing a local bank cannot change a saved paper.
+async function bankSources(db: LocalVaultPort, space: Workspace, action: Action) {
+  const { batch, domain } = space.session
+  const fresh = 'restart_batch' in action && action.latest && batch?.submitted && action.restart_batch === batch.batch_token
+  if (!domain.pack || !(fresh || (!batch && 'study_mode' in action && action.study_mode === 'direct_test'))) return
+  const [row] = await db.select<{ items: string }>(
+    "SELECT json_extract(contents, '$.items') AS items FROM local_banks WHERE space_id=? AND pack=?", [space.id, domain.pack])
+  if (!row) return
+  const { quizSource } = await import('./packs/examBank')
+  const selected = new Set<string>()
+  const items: LocalBank['items'] = JSON.parse(row.items)
+  for (const item of items) {
+    const text = quizSource(item)
+    if (!text) continue
+    const hash = await digest(new TextEncoder().encode(JSON.stringify([domain.pack, item.path, text])))
+    const id = 'bank-' + hash
+    const existing = space.documents.find(doc => doc.id === id)
+    if (existing?.excluded_pages.length) continue
+    if (!existing) {
+      await putDocument(space, item.path.replace(/\.txt$/i, '.md'),
+        [{ text, label: item.module, figures: [] }], [item.subject], id)
+      const { active } = retrieval(space)
+      if (active.backend === 'sqlite' && active.provider === 'local') await indexDocument(db, space, {}, id)
+    }
+    selected.add(id)
+    if (selected.size === 10) break
+  }
+  return selected
+}
+
+async function study(space: Workspace, action: Action, selectedBank?: Set<string>) {
   const { session, attempts, id } = space
   const { batch, practice } = session
   if (batch && !batch.submitted && id !== curriculum?.id &&
@@ -577,8 +607,9 @@ async function study(space: Workspace, action: Action) {
       const ids = 'generate_quiz' in action ? await generateQuiz(space, cards, action.generate_quiz, questions)
         : batch && 'restart_batch' in action && !action.latest && !batch.ids.some(id => retired(id) || !mounted(id)) ? batch.ids.filter(id => bank.has(id))
         : distinctQuestions(questions.filter(q => !q.variant && !retired(q.id) && !q.id.endsWith(':visual') && !q.id.startsWith('generated-') &&
-          (!document || q.citation.document_id === document))).map(q => q.id)
-      if (!ids.length) throw new Error('请先导入资料或录入试题。')
+          (!document || q.citation.document_id === document) &&
+          (selectedBank?.size ? selectedBank.has(q.citation.document_id ?? '') : document || !q.citation.document_id?.startsWith('bank-')))).map(q => q.id)
+      if (!ids.length) throw new Error('暂无可组卷试题。请导入含选项和答案的题库、体验 408 样章或连接模型。')
       session.batch = { batch_token: crypto.randomUUID(), ids, sheet: '', revision: 0, submitted: false, doubts: {}, aids: [] }
     }
     if (session.study_mode === 'practice_one_by_one') {
@@ -1039,7 +1070,8 @@ async function request(db: LocalVaultPort, path: string, method: string, body?: 
   }
   if (!resource && method === 'GET') return view(space)
   if (!resource && method === 'PATCH') {
-    await study(space, body as Action)
+    const action = body as Action
+    await study(space, action, await bankSources(db, space, action))
     const updated = view(space)
     await commit()
     return updated

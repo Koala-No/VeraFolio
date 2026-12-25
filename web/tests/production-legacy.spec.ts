@@ -23,7 +23,7 @@ test('a retired quiz leaves its learner draft available in the archive', async (
     await writer.write(Uint8Array.from(bytes))
     await writer.close()
   }, Array.from(readFileSync(path)))
-  await page.goto('/?space=' + id)
+  await page.goto('/space/' + id)
   await expect(page.getByRole('heading',{name:'笔记'})).toBeVisible()
   await expect(page.getByLabel('批量作答')).toHaveCount(0)
   const settings = await openSync(page, '离线归档')

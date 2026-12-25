@@ -26,7 +26,7 @@ test('Nested banks inherit unambiguous earlier submissions, drafts and ink witho
     await run(path+'/ink/edit','POST',{target,add:[stroke],remove:[]})
     return id
   },keys)
-  await page.goto('/?space='+space)
+  await page.goto('/space/'+space)
   await openPane(page,'学习主区')
   const practice = page.getByRole('region',{name:'学科练习'})
   const card = (n:number) => strToU8('---\ndoc_type: 题目\n科目: 408\n模块: 选择\n---\n## 材料\n材料\n## 题目\n练习 '+n+

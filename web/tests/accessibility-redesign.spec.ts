@@ -105,7 +105,7 @@ test.describe('VeraFolio study workbench', () => {
       await request.post('/api/spaces/' + id + '/documents', {
         data: { name: '宏经讲义', text: 'IS-LM\n政府购买增加使 IS 曲线右移。' },
       })
-      await page.goto('/?space=' + id)
+      await page.goto('/space/' + id)
 
       await openPane(page, '资料与目录')
       const leftPane = page.getByRole('complementary', { name: '资料与目录' })
@@ -414,7 +414,7 @@ test.describe('VeraFolio study workbench', () => {
     try {
       await request.post('/api/spaces/' + id + '/documents', { data: { name: '书一', text: 'rear 指向队尾元素。' } })
       await request.post('/api/spaces/' + id + '/documents', { data: { name: '书二', text: 'rear 指向下一个空位。' } })
-      await page.goto('/?space=' + id)
+      await page.goto('/space/' + id)
       await openPane(page, '解析与进度')
       await page.getByRole('tablist', { name: '右栏功能切换' }).getByRole('tab', { name: '掌握进度' }).click()
       const ledger = page.getByRole('tabpanel', { name: '掌握进度' })
@@ -510,7 +510,7 @@ test.describe('VeraFolio study workbench', () => {
       )
     expect(sprintCheckboxes).toEqual([])
 
-    await page.goto('/?space=99999999-9999-4999-8999-999999999999')
+    await page.goto('/space/99999999-9999-4999-8999-999999999999')
     const backHome = page.getByRole('link', { name: '返回学习空间' })
     await expect(backHome).toBeVisible()
     expect((await backHome.boundingBox())!.height).toBeGreaterThanOrEqual(44)
@@ -542,7 +542,7 @@ test.describe('VeraFolio study workbench', () => {
       await request.post('/api/spaces/' + id + '/documents', {
         data: { name: '笔记', text: '样章\n单按钮追问不应拉宽。' },
       })
-      await page.goto('/?space=' + id)
+      await page.goto('/space/' + id)
       const article = page.getByRole('article')
       const genBtn = article.getByRole('button', { name: '生成本页变式' })
       await expect(genBtn).toBeVisible()

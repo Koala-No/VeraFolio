@@ -5,6 +5,10 @@ import { offlineTrace } from '../src/offlineTrace.ts'
 
 test('offline Python traces keep print output local to each step and bound its size', () => {
   const frames = offlineTrace('a = 1\nb = 2\nprint(a + b)\na = 4\nprint(a, input, None)\nprint()', [5, 8])
+  const singleLine = offlineTrace('a = 1; b = 2; print(a + b)', [])
+  assert.deepEqual(singleLine.map(frame => frame.line), [1, 1, 1])
+  assert.equal(singleLine[2].stdout, '3\n')
+  assert.throws(() => offlineTrace('a = 1\nb = 2; print(a @ b)', []), /Line 2/)
   assert.equal(frames[1].stdout, undefined)
   assert.equal(frames[2].event, 'io')
   assert.equal(frames[2].stdout, '3\n')

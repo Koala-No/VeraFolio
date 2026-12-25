@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { chooseStudyMode, closeSettings, openPane, openRightTab, openSettings } from './nav'
+import { pick, chooseStudyMode, closeSettings, openPane, openRightTab, openSettings } from './nav'
 
 const path = '/src/localVault.ts'
 const demo = '/00000000-0000-4000-8000-000000000408'
@@ -36,7 +36,7 @@ for (const en of [false, true]) test('Dense memory graph keeps each session reac
   }
   await page.reload()
   await openSettings(page)
-  if (en) await page.getByLabel('界面语言').selectOption('en-US')
+  if (en) await pick(page.getByLabel('界面语言'), 'en-US')
   await page.getByText(t('记忆与技能','Memory and skills'), {exact:true}).click()
   await page.getByText(t('记忆图谱','Memory graph'), {exact:true}).click()
   const graph = page.getByRole('group', {name:t('记忆关联图','Memory connections')})
@@ -86,14 +86,14 @@ test('Short sessions have separate touch targets on the inner ring', async ({pag
     const {draft} = await vault(page,root,'PATCH',i ? {restart_batch:'all'} : {study_mode:'direct_test'})
     await vault(page,root+'/submissions','POST',{...draft,sheet:'√',confirm_submission:true})
   }
-  await page.goto('/?space='+id)
+  await page.goto('/space/'+id)
   await openSettings(page)
   await page.getByText('记忆与技能',{exact:true}).click()
   await page.getByText('记忆图谱',{exact:true}).click()
   const graph = page.getByRole('group',{name:'记忆关联图'})
   await expectSeparateNodes(graph)
   await expect(graph.getByRole('img',{name:/^L2/})).toHaveCount(7)
-  await page.getByLabel('图谱页码').selectOption('1')
+  await pick(page.getByLabel('图谱页码'), '1')
   await expect(graph.getByRole('img',{name:/^L2/})).toHaveCount(1)
   await expect(graph.locator('line')).toHaveCount(2)
 })
@@ -107,7 +107,7 @@ test('A long profile stays in place and a long quiz keeps its links across pages
   const {draft} = await vault(page,root,'PATCH',{study_mode:'direct_test'})
   await vault(page,root+'/submissions','POST',{...draft,sheet:Array(45).fill('√').join(','),confirm_submission:true})
   await vault(page,root+'/memory','PUT',{markdown:'先画光路图'.repeat(100)})
-  await page.goto('/?space='+id)
+  await page.goto('/space/'+id)
   async function openGraph() {
     await openSettings(page)
     await page.getByText('记忆与技能',{exact:true}).click()

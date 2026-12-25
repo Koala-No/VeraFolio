@@ -32,8 +32,8 @@ self.addEventListener('fetch', event => {
     || request.headers.has('Authorization') || request.headers.has('Range')) return
   const navigation = request.mode === 'navigate' && request.destination === 'document'
   if (navigation) {
-    if (url.pathname !== '/' && url.pathname !== '/index.html') return
-    for (const key of url.searchParams.keys()) if (key !== 'space' && key !== 'source') return
+    if (!/^\/(?:index\.html|spaces|sources|chat\/[^/]+|space\/[^/]+(?:\/(?:doc\/[^/]+|tools(?:\/[^/]+)?))?)?$/.test(url.pathname)) return
+    for (const key of url.searchParams.keys()) if (!['settings', 'importSources', 'page', 'view'].includes(key)) return
   } else {
     if (url.search || url.pathname === '/index.html' || !Object.hasOwn(files, url.pathname)) return
     // Only the SQLite, OCR and PDF runtimes fetch static data programmatically.

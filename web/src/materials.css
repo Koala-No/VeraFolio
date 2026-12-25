@@ -27,7 +27,7 @@
     color: var(--ink-primary);
   }
 
-  .materials :is(input:not([type=checkbox], [hidden]), select, textarea) {
+  .materials :is(input:not([type=checkbox], [hidden]), .vf-combobox, textarea) {
     display: block;
     margin-top: 4px;
   }

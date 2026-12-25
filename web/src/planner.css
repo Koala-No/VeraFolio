@@ -6,7 +6,7 @@
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
-.vf-plan :is(input:not([type=radio]),select) {
+.vf-plan :is(input:not([type=radio]),.vf-combobox) {
   background: var(--bg-surface);
   color: var(--ink-primary);
   border: 1px solid var(--border-strong);
@@ -49,7 +49,7 @@
 .vf-book-tools { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; }
 .vf-filter { gap: 4px; flex-wrap: nowrap; }
 .vf-filter button { padding-inline: 8px; }
-.vf-filter select { min-width: 0; margin-left: 6px; }
+.vf-filter .vf-combobox { min-width: 0; margin-left: 6px; }
 .vf-filter button[aria-pressed=true] { background: transparent; }
 .vf-categories[open] { grid-column: 1 / -1; }
 .vf-categories .vf-row { padding-block: 4px; }
@@ -109,7 +109,7 @@
   .vf-task-form input[type=date] { flex: 1; }
   .vf-plan nav button { flex: 1; }
   .vf-book-tools { grid-template-columns: minmax(0, 1fr); }
-  .vf-filter select { flex: 1; }
+  .vf-filter .vf-combobox { flex: 1; }
   .vf-entry > p, .vf-feedback p, .vf-feedback blockquote { font-size: 16px; }
 }
 @container (min-width: 631px) {

@@ -3,7 +3,7 @@ import { lessonText } from './lessonText'
 import { preferenceKey } from './persistence'
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowUpRight, Bell, Brain, ChevronRight, FilePenLine, History, X } from 'lucide-react'
+import { ArrowUpRight, Bell, ChevronRight, FilePenLine, History, X } from 'lucide-react'
 import { request, type Workbench } from './api'
 import { useLanguage } from './language'
 import { proactiveBrief } from './ledger'
@@ -54,7 +54,7 @@ export function MemoryEditor({space}:{space:Workbench}) {
   const focus = uncertain?.attempts.map(id=>byId.get(id)!).find(a=>a.confidence === 'uncertain')
   const surface = {quiz:t('测验','Quiz'), practice:t('变式练习','Practice'), visual:t('识图练习','Visual practice')}
   return <section className="vf-memory" aria-label={t('学习记忆','Learner memory')}>
-    <h2><Brain aria-hidden/>{t('学习记忆','Learner memory')}</h2>
+    <h2>{t('学习记忆','Learner memory')}</h2>
     {space.quiz_pending ? <p className="om-muted-note">
       {t('交卷后可查看记忆来源。','Memory sources are available after submission.')}
     </p> : <>
@@ -187,7 +187,7 @@ export function Brief({space,hint,pending}:{space:Workbench;hint?:()=>void;pendi
   const scratch = data.profile.markdown.split(/\s+/).includes('#scratchpad')
   return <section ref={marker} className="vf-brief" aria-label={t('主动督学简报','Study brief')}>
     <div className="om-section-header">
-      <h2><Bell aria-hidden/>{brief.kind === 'opening' ? t('3 分钟复习','Three-minute review') :
+      <h2>{brief.kind === 'opening' ? t('3 分钟复习','Three-minute review') :
         brief.kind === 'synthesis' ? t('串联考点','Connect topics') : t('换个思路','Try another approach')}</h2>
       <button aria-label={t('关闭简报','Dismiss brief')} onClick={()=>setDismissed(true)}><X aria-hidden/></button>
     </div>

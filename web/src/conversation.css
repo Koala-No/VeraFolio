@@ -53,7 +53,7 @@ label.vf-choice input { width: 17px; height: 17px; margin-top: .2em; padding: 0;
 .vf-reply-label { color: var(--ink-muted); font: 400 13px/1.5 var(--font-body); overflow-wrap: anywhere; }
 .vf-search-toggle[aria-pressed=true] { color: var(--accent); background: var(--accent-soft); }
 .vf-model-picker, .vf-mode-picker { min-width: 0; }
-.vf-model-picker select { min-width: 0; max-width: 100%; text-overflow: ellipsis; }
+.vf-model-picker .vf-combobox { min-width: 0; max-width: 100%; text-overflow: ellipsis; }
 
 .vf-connect-dialog { width: min(390px, calc(100% - 32px)); }
 .vf-connect-dialog h2 { font-size: 19px; font-weight: 600; color: var(--ink-primary); }

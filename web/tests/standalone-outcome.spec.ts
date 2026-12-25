@@ -1,4 +1,4 @@
-import { chooseStudyMode } from './nav'
+import { pick, chooseStudyMode } from './nav'
 import { expect, test } from '@playwright/test'
 
 test('submission puts the priority question before optional mastery and retest details', async ({ page }) => {
@@ -93,7 +93,7 @@ test('reviewing a skipped round keeps the previous answer and its dispute reacha
   await expect(previous.getByRole('button', { name: '提出异议' })).toBeFocused()
   await page.keyboard.press('Enter')
   await expect(previous).toContainText('异议处理中')
-  await previous.getByLabel('更正答案').selectOption('B')
+  await pick(previous.getByLabel('更正答案'), 'B')
   await previous.getByRole('button', { name: '确认更正' }).press('Enter')
   await expect(previous).toContainText('答案更正记录 A → B')
   await expect(previous).toContainText('交卷时判为答错')

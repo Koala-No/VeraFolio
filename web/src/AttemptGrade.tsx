@@ -1,3 +1,4 @@
+import { Combobox } from './Popover'
 import type { ReactNode } from 'react'
 import { Flag } from 'lucide-react'
 import { useLanguage, type Translate } from './language'
@@ -87,14 +88,10 @@ export function AttemptGrade({
         >
           <label>
             {t('更正答案', 'Correct answer key')}
-            <select name="answer" defaultValue="" disabled={pending} required>
-              <option value="" disabled>
-                {t('选择核对后的答案', 'Choose the verified answer')}
-              </option>
-              {[...choiceKeys(options)].filter((key) => key !== grade.answer).map((key) => (
-                <option key={key} value={key}>{optionText(options, key)}</option>
-              ))}
-            </select>
+            <Combobox name="answer" defaultValue="" disabled={pending} required options={[
+              {value:'', label:t('选择核对后的答案','Choose the verified answer'),disabled:true},
+              ...[...choiceKeys(options)].filter(key => key !== grade.answer).map(key => ({ value:key, label:optionText(options,key) })),
+            ]} />
           </label>
           <p>{t('仅对当前学习空间内同一约定下的本题重新判分，原始作答记录保留。', 'Only this question will be regraded in this space under the same convention. Original attempts are preserved.')}</p>
           <button className="primary" disabled={pending}>

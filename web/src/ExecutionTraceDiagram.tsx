@@ -1,3 +1,4 @@
+import { Combobox } from './Popover'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ChevronDown, ChevronFirst, ChevronLast, ChevronLeft, ChevronRight, Columns2, Expand, Pause, Play, SquareCode, X } from 'lucide-react'
 import { useMutation } from '@tanstack/react-query'
@@ -7,7 +8,8 @@ import { TraceHeap } from './TraceHeap'
 import { offlineTrace, type Frame } from './offlineTrace'
 import { cTrace, arrayExample, listExample } from './cTrace'
 import { micropythonTrace } from './micropythonTrace'
-import { useTraceRuntime, setTraceRuntime, type TraceRuntime } from './traceRuntime'
+import { hasDesktopPython, useTraceRuntime, setTraceRuntime, type TraceRuntime } from './traceRuntime'
+import { desktopTrace, useDesktopPython } from './DesktopPython'
 import { useLanguage } from './language'
 import './trace.css'
 
@@ -112,16 +114,12 @@ function Playback({ source, frames, at, setStep, focus, locate }: {
       {predict && pointers.length > 0 && <fieldset className="om-prediction">
         <legend className="om-muted-note">{t('选择指针，再画出或选择目标。', 'Pick a pointer, then draw or select its target.')}</legend>
         <label>{t('预测指针', 'Pointer')}
-          <select aria-label={t('预测指针', 'Pointer')} value={pointer} onChange={e => choose(e.target.value)}>
-            <option value="">{t('选择指针', 'Choose pointer')}</option>
-            {pointers.map(key => <option key={key}>{key}</option>)}
-          </select>
+          <Combobox aria-label={t('预测指针', 'Pointer')} value={pointer} onChange={choose}
+            options={[{value:'',label:t('选择指针','Choose pointer')},...pointers.map(key=>({value:key,label:key}))]} />
         </label>
         <label>{t('预测目标', 'Target')}
-          <select value={target} onChange={e => setTarget(e.target.value)}>
-            <option value="">{t('选择目标', 'Choose target')}</option>
-            {[...candidates].map(id => <option key={id}>{id}</option>)}
-          </select>
+          <Combobox value={target} onChange={setTarget}
+            options={[{value:'',label:t('选择目标','Choose target')}, ...[...candidates].map(id => ({value:id,label:id}))]} />
         </label>
       </fieldset>}
       <TraceHeap key={at} frame={frame} changes={changes} target={target}
@@ -180,11 +178,13 @@ function TraceEditor({ space }: { space: string }) {
       if (language === 'local-c') return cTrace(source, input, t)
       if (language === 'local-python') return offlineTrace(source, input, t)
       if (language === 'micropython') return micropythonTrace(source, input, t)
+      if (language === 'cpython') return desktopTrace(source, input, t)
       return request<Frame[]>('/' + space + '/trace', 'POST', { language, source, inputs: input })
     },
     onSuccess: frames => setStep(live || frames.at(-1)!.stdout ? frames.length - 1 : 0),
   })
   const { mutate, reset } = run
+  const python = useDesktopPython(language === 'cpython', reset)
   useLayoutEffect(() => {
     setReview(false)
     reset()
@@ -216,15 +216,15 @@ function TraceEditor({ space }: { space: string }) {
   const workspace = <div className="om-trace-workspace">
     <fieldset className="om-trace-editor" disabled={run.isPending && !live}>
       <label className="om-runtime">{t('执行环境', 'Runtime')}
-        <select value={language} onChange={e => setTraceRuntime(e.target.value)}>
-          <option value="local-python">{t('本机 · Python 逐步模拟', 'Local · Python simulator')}</option>
-          <option value="micropython">{t('内置 · MicroPython', 'Built-in · MicroPython')}</option>
-          <option value="local-c">{t('本机 · C/C++ 逐步模拟', 'Local · C/C++ simulator')}</option>
-          <option value="python" disabled={!server}>Docker · Python</option>
-          <option value="c" disabled={!server}>Docker · C</option>
-          <option value="cpp" disabled={!server}>Docker · C++</option>
-        </select>
+        <Combobox value={language} onChange={setTraceRuntime} options={[
+          {value:'local-python', label:t('内置 · Python 逐步模拟','Built-in · Python simulator')},
+          {value:'micropython', label:t('内置 · MicroPython','Built-in · MicroPython')},
+          ...hasDesktopPython() ? [{value:'cpython', label:t('本机 · CPython 教学轨迹','Local · CPython teaching trace')}] : [],
+          {value:'local-c', label:t('本机 · C/C++ 逐步模拟','Local · C/C++ simulator')},
+          ...server ? ['Python','C','C++'].map((label,i) => ({value:['python','c','cpp'][i], label:'Docker · '+label})) : [],
+        ]} />
       </label>
+      {python.controls}
       {live && <div className="om-trace-actions" role="group" aria-label={t('示例程序', 'Examples')}>
         <button aria-pressed={sample === 'array'} onClick={() => setSample('array')}>{t('数组反转', 'Reverse array')}</button>
         <button aria-pressed={sample === 'list'} onClick={() => setSample('list')}>{t('链表反转', 'Reverse list')}</button>
@@ -233,6 +233,8 @@ function TraceEditor({ space }: { space: string }) {
         ? t('编辑即更新，默认显示最后一步。支持 int、数组、循环、指针和 Node 链表，最多 128 步。', 'Edits preview the last step. Supports int, arrays, loops, pointers and Node lists. Up to 128 steps.')
         : language === 'local-python'
           ? t('每行赋值或 print，最多 128 步。用 input[0] 读取整数，用 Node 创建节点。运行循环可选内置 MicroPython。', 'Assignments and print, up to 128 steps. Read input[0] or create a Node. Choose MicroPython for loops.')
+          : language === 'cpython'
+            ? t('逐行显示整数、列表、条件与循环。用 int(input()) 读整数。最多 128 步，不支持导入模块。', 'Trace integers, lists, branches and loops. Use int(input()) for integers. Up to 128 steps. Imports are unavailable.')
           : language === 'micropython'
             ? t('内置离线解释器，无需安装。可用函数和循环，input() 每次读取一个整数。只显示输出，限时 3 秒。', 'Built in and offline. Use functions, loops and input() for one integer at a time. Output only, 3-second limit.')
             : t('仅在确认后发送代码和整数到 ', 'Only after confirmation, send source and integers to ') + server}
@@ -252,7 +254,7 @@ function TraceEditor({ space }: { space: string }) {
           <input value={values} maxLength={800} placeholder={t('例  3 5 8', 'e.g. 3 5 8')}
             onChange={e => setDrafts({ ...drafts, [key]: { values: e.target.value, source } })} />
         </label>
-        {!live && !review && <button className="primary" disabled={!source.trim()} onClick={() => remote ? setReview(true) : mutate()}>
+        {!live && !review && <button className="primary" disabled={!source.trim() || python.blocked} onClick={() => remote ? setReview(true) : mutate()}>
           <Play aria-hidden />{run.isPending ? t('正在运行…', 'Running…')
             : remote ? t('发送到服务器运行', 'Send and run on hub') : t('运行代码', 'Run code')}
         </button>}
@@ -289,7 +291,7 @@ function TraceEditor({ space }: { space: string }) {
     {wide ? <dialog ref={dialog} className="om-trace-dialog" aria-label={title}
       onClose={() => { setWide(false); expand.current!.focus({ preventScroll: true }) }}
       onKeyDown={e => { if (e.key === 'Escape') e.stopPropagation() }}>
-      <header><SquareCode aria-hidden />{title}
+      <header>{title}
         <button aria-label={t('收起编辑器', 'Collapse editor')} onClick={() => dialog.current!.close()}><X aria-hidden /></button>
       </header>
       {workspace}

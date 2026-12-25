@@ -1,12 +1,12 @@
 import { expect, test } from '@playwright/test'
 import { lessons } from './formats'
-import { openStudyActions, openPane, openSettings } from './nav'
+import { pick, openStudyActions, openPane, openSettings } from './nav'
 
 for (const en of [false, true]) {
   test(`theme palettes preserve opaque reading surfaces (${en ? 'en' : 'zh'})`, async ({ page }, info) => {
     await page.goto('/')
     await openSettings(page)
-    if (en) await page.getByLabel('界面语言').selectOption('en-US')
+    if (en) await pick(page.getByLabel('界面语言'), 'en-US')
     const colors = new Set<string>()
     for (const label of en ? ['Cream', 'Snow', 'Glass', 'Dark'] : ['奶油', '雪白', '玻璃', '深色']) {
       await page.getByRole('button', { name: en ? 'Appearance' : '外观', exact: true }).click()
@@ -34,8 +34,8 @@ test('reader controls adapt to pane width and reset every preference', async ({ 
   const body = paper.getByRole('paragraph').first()
   await size.press('End')
   await measure.press('End')
-  await page.getByLabel('正文字体').selectOption('sans')
-  await page.getByLabel('纸张颜色').selectOption('cream')
+  await pick(page.getByLabel('正文字体'), 'sans')
+  await pick(page.getByLabel('纸张颜色'), 'cream')
   await expect(body).toHaveCSS('font-family', /Anthropic Sans Web Text.*Noto Sans SC/)
   await expect(body).toHaveCSS('font-size', '24px')
   await expect(paper).toHaveCSS('background-color', 'rgb(255, 249, 234)')
@@ -111,10 +111,10 @@ for (const en of [false, true]) {
       await localRequest('/'+id+'/documents', 'POST', {name:'Notes', text})
       return id
     }, last)
-    await page.goto('/?space=' + id)
+    await page.goto('/space/' + id)
     if (en) {
       await openSettings(page)
-      await page.getByLabel('界面语言').selectOption('en-US')
+      await pick(page.getByLabel('界面语言'), 'en-US')
       await page.keyboard.press('Escape')
     }
     await openPane(page, en ? 'Study' : '学习主区')

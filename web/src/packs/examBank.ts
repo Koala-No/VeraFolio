@@ -29,7 +29,7 @@ function images(path: string, text: string, files: Files) {
 }
 
 function plainQuestion(text: string) {
-  const stem = /^## (?:题目|题干)$/m.test(text) ? text : '## 题目\n' + text
+  const stem = /^## (?:题目|题干)$/m.test(text) ? text : '## 题目\n' + text.trimStart().replace(/^# [^\n]*/, '')
   return /^## 选项$/m.test(stem) ? stem : stem.replace(/^(?:[-+*][ \t]+)?(?:\*\*)?A(?:\*\*)?[.、．:：)）]/m,'## 选项\n$&')
 }
 
@@ -46,7 +46,7 @@ async function item(path: string, file: File, files: Files, defaultSubject: stri
   const raw = (parts ? parts[2] : source)
     .replace(/^ {0,3}(?:#{1,6}[ \t]+)?(题目|题干|选项|(?:参考|官方)?答案|解析)[ \t]*[：:][ \t]*/gm,'## $1\n')
     .replace(/^ {0,3}#{1,6}[ \t]+(题目|题干|选项|(?:参考|官方)?答案|解析)[ \t]*$/gm,'## $1')
-  const body = !parts || (!meta.doc_type && !/<details\b/i.test(raw)) ? plainQuestion(raw) : raw
+  const body = /<details\b/i.test(raw) || /^## 材料$/m.test(raw) ? raw : plainQuestion(raw)
   const links = [...body.matchAll(/(?<!!)\[\[([^|\]]+)(?:\|.*?)?\]\]/g)].map(m => m[1])
   let material = '', solution = '', stem = '', answer = ''
   let choice: {prompt: string; options: string[]} | undefined
@@ -55,13 +55,13 @@ async function item(path: string, file: File, files: Files, defaultSubject: stri
     const content = (name: RegExp) => sections.filter(m => name.test(m[1])).map(m => m[2].trim()).join('\n')
     const first = sections.findIndex(m => /^(题目|题干|选项|作答要求|(?:参考|官方)?答案|解析|出处)$/.test(m[1]))
     if (first > 0) material = sections.slice(0,first).map(m => m[2].trim()).join('\n')
-    const prompt = content(/^(题目|题干)$/)
-    if (prompt) stem = content(/^(题目|题干|选项|作答要求)$/)
+    const page = questionPage(body.trimStart())
+    const prompt = content(/^(题目|题干)$/) || (first === 0 && sections[0][1] === '选项' ? page.prompt : '')
+    if (prompt) stem = [prompt, content(/^(选项|作答要求)$/)].filter(Boolean).join('\n')
     answer = content(/^(参考|官方)?答案$/)
     solution = content(/^解析$/)
     if (prompt && !/多选|多项/.test(meta.模块 + meta.题型) && /^[A-D]?$/.test(answer)) {
-      const {options} = questionPage(body)
-      if (options.length === 4) choice = {prompt, options}
+      if (page.options.length === 4) choice = {prompt, options: page.options}
     }
   } else {
     stem = body.split('\n---')[0].replace(/^# .+\n|^\*\*关联材料\*\*.*$/gm, '')
@@ -77,11 +77,20 @@ async function item(path: string, file: File, files: Files, defaultSubject: stri
     meta.原始校验 === '待核' || !!meta.待核项?.length ||
     /待核|疑点|NO_ANSWER|STEM_MISSING|MODULE_UNRESOLVED|SOLUTION_MISALIGNED/.test(
       source.replace(/^待核项?:\s*(?:\[\]|false|否)[ \t]*$/gm, ''))
-  const numbers = sevenChoices(source)
-  const seven = numbers && {numbers, keys: suspended ? numbers.map(() => '') : sevenKey(source, numbers),
+  const numbers = sevenChoices(body)
+  const seven = numbers && {numbers, keys: suspended ? numbers.map(() => '') : sevenKey(body, numbers, parts?.[1]),
     paper: JSON.stringify([path.slice(0,path.lastIndexOf('/')+1),meta.paper_id,meta.年份,meta.试卷,meta.卷别])}
   return { path, subject: subject.trim(), module: String(meta.模块 ?? '未分类'), stem, answer, solution, material, seven, choice,
     links, assets, missingImages, verification_status: 'unverified' as const, suspended }
+}
+
+export function quizSource(card: BankItem) {
+  if (!card.choice || card.suspended || card.seven || !/^[A-D]$/.test(card.answer) || card.assets.length) return
+  const options = card.choice.options.map((option, i) => 'ABCD'[i] + '. ' + option)
+  const text = ['---', 'doc_type: 题目', '---', '## 题目', card.material, card.choice.prompt,
+    '## 选项', ...options, '## 参考答案', card.answer, '## 解析', card.solution].join('\n')
+  const question = questionPage(text)
+  if (question.valid && question.answer === card.answer) return text
 }
 
 export async function importBank(files: Files, report?: (count:number,total:number) => void, defaultSubject = '未分类') {

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { lessons } from './formats'
-import { openPane, openSettings, openStudyActions } from './nav'
+import { pick, openPane, openSettings, openStudyActions } from './nav'
 
 async function newSpace(page: Page) {
   await page.goto('/')
@@ -93,7 +93,7 @@ test('dark mode on pale paper preserves heading levels, readable code and exact 
   await page.keyboard.press('Escape')
   await openPane(page, '学习主区')
   await article.getByRole('button', { name: '阅读设置', exact: true }).click()
-  await article.getByLabel('纸张颜色').selectOption('mint')
+  await pick(article.getByLabel('纸张颜色'), 'mint')
   await article.getByRole('button', { name: '阅读设置', exact: true }).click()
   for (const [index, name] of ['水位 🌊', '日变化', '估算', '单位'].entries())
     await expect(article.getByRole('heading', { name, level: index + 1 })).toBeVisible()
@@ -112,7 +112,7 @@ test('dark mode on pale paper preserves heading levels, readable code and exact 
 test('English sharing status fits alongside its label without hiding the scope', async ({ page }) => {
   await page.goto('/')
   await openSettings(page)
-  await page.getByLabel('界面语言').selectOption('en-US')
+  await pick(page.getByLabel('界面语言'), 'en-US')
   await page.keyboard.press('Escape')
   await openPane(page, 'Insights')
   await page.getByRole('tab', { name: 'Memory & Sync' }).click()
@@ -130,7 +130,7 @@ test('English sharing status fits alongside its label without hiding the scope',
 test('selection search is local and shows how to add a model without offering to share', async ({ page }) => {
   await page.goto('/')
   await openSettings(page)
-  await page.getByLabel('界面语言').selectOption('en-US')
+  await pick(page.getByLabel('界面语言'), 'en-US')
   await page.keyboard.press('Escape')
   await openPane(page, 'Study')
   await page.getByRole('article').locator('.ink-page p').first().evaluate(p => {
@@ -208,7 +208,7 @@ test('a missing source gives the tutor a localized next step and keeps the quest
   await page.getByRole('button', { name: '检查并保存' }).click()
   await expect(page.getByText('连接成功，已保存。')).toBeVisible()
   await page.getByRole('button', { name: '通用', exact: true }).click()
-  await page.getByLabel('界面语言').selectOption('en-US')
+  await pick(page.getByLabel('界面语言'), 'en-US')
   await page.keyboard.press('Escape')
   await openPane(page, 'Study')
   const tutor = page.getByRole('region', { name: 'AI tutor' })

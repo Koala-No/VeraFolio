@@ -6,7 +6,7 @@ import type { Translate } from './language'
 const key = preferenceKey('sync-state')
 
 export async function returnAfterSync() {
-  const selected = new URL(location.href).searchParams.get('space')
+  const selected = /^\/space\/([^/]+)/.exec(location.pathname)?.[1]
   if (selected) {
     const {localRequest} = await import('./localVault')
     const catalog = await localRequest<Space[]>('','GET')

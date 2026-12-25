@@ -1,4 +1,4 @@
-import { openSettings, openPane } from './nav'
+import { pick, openSettings, openPane } from './nav'
 import { expect, test } from '@playwright/test'
 
 test('the workbench follows the system and restores its saved theme before first paint', async ({ page }) => {
@@ -28,7 +28,7 @@ test('the workbench follows the system and restores its saved theme before first
   await page.reload()
   await expect(canvas).toHaveAttribute('data-first-frame', 'rgb(38, 38, 36)')
   await openSettings(page)
-  await page.getByLabel('界面语言').selectOption('en-US')
+  await pick(page.getByLabel('界面语言'), 'en-US')
   await page.getByRole('button', { name: 'Appearance', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Dark', pressed: true })).toBeVisible()
   await page.screenshot({ path: test.info().outputPath('appearance-dark.png') })
@@ -46,6 +46,9 @@ test('search opens matching settings and Escape clears a query before leaving', 
   await openPane(page, '资料与目录')
   const open = page.getByRole('button', { name: '设置', exact: true }).first()
   await open.press('Enter')
+  await expect(page.getByRole('button', { name: '关闭设置' })).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(page.getByRole('button', { name: '返回', exact: true })).toBeFocused()
   await page.keyboard.press('Tab')
   const search = page.getByRole('searchbox', { name: '搜索设置' })
   await expect(search).toBeFocused()
@@ -67,7 +70,7 @@ test('search opens matching settings and Escape clears a query before leaving', 
   await search.fill('语言')
   await search.press('Enter')
   await expect(page.getByLabel('界面语言')).toBeFocused()
-  await page.getByLabel('界面语言').selectOption('en-US')
+  await pick(page.getByLabel('界面语言'), 'en-US')
   await page.getByRole('searchbox', {name:'Search settings'}).fill('WEBdav')
   await page.getByRole('button', {name:'Sync', exact:true}).click()
   await expect(page.getByLabel('Storage URL')).toBeVisible()
@@ -102,6 +105,8 @@ test('profile updates the avatar and study goal locally and keeps the workspace 
   await expect(drawer.getByRole('textbox', {name:'学习目标'})).toHaveValue('读完第三章，独立完成章末练习。')
   await page.screenshot({path: test.info().outputPath('profile-dark.png')})
   await page.reload()
+  await expect(drawer.getByLabel('显示名称')).toHaveValue('林川')
+  await drawer.getByRole('button', {name:'关闭设置'}).click()
   await openPane(page, '资料与目录')
   await expect(profileMenu).toContainText('林')
   await profileMenu.click()
@@ -112,7 +117,7 @@ test('profile updates the avatar and study goal locally and keeps the workspace 
   await expect(profileMenu).toBeFocused()
   await open.click()
   await expect(drawer.getByRole('textbox', {name:'学习目标'})).toHaveValue('读完第三章，独立完成章末练习。')
-  await drawer.getByLabel('界面语言').selectOption('en-US')
+  await pick(drawer.getByLabel('界面语言'), 'en-US')
   const profile = page.getByRole('region', {name:'Personal settings'})
   await profile.getByLabel('Display name').fill('Sam')
   await profile.getByRole('textbox', {name:'Study goal'}).fill('Read chapter three and finish the exercises.')
@@ -120,7 +125,7 @@ test('profile updates the avatar and study goal locally and keeps the workspace 
   await expect(profile.getByLabel('Model output language')).toHaveValue('zh-CN')
   await page.screenshot({path: test.info().outputPath('profile-en-dark.png')})
   await expect(profile.getByLabel('Model output language')).toBeInViewport({ratio: 1})
-  await profile.getByLabel('Interface language').selectOption('zh-CN')
+  await pick(profile.getByLabel('Interface language'), 'zh-CN')
   await drawer.getByLabel('显示名称').fill('')
   await expect(open).toHaveText('设置')
   await page.keyboard.press('Escape')

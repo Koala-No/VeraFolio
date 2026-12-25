@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { openPane } from './nav'
+import { pick, openPane, openStudyActions } from './nav'
 
 test('An uncertain answer survives a round trip home and opens in next-day review', async ({page}, info) => {
   const button = (name:string) => page.getByRole('button',{name,exact:true})
@@ -11,7 +11,9 @@ test('An uncertain answer survives a round trip home and opens in next-day revie
   await button('不确定').click()
   await expect(page.getByLabel('批量作答')).toHaveValue('B?')
   await expect(button('回到讲解')).toHaveCount(0)
+  await openStudyActions(page)
   await expect(button('先学后测')).toBeDisabled()
+  if (info.project.name === 'mobile') await page.keyboard.press('Escape')
   await home.click()
   await expect(page.getByText('今日待复习 0 题')).toBeVisible()
   await button('体验 408 样章').click()
@@ -43,13 +45,13 @@ test('An offline learning request suggests a pack and preserves edits when switc
   await page.getByRole('button', {name:'创建 11408 考研空间'}).click()
   const form = page.getByRole('dialog', {name:'新建学习空间'})
   const chapter = form.getByLabel('当前章节')
-  await expect(form.getByLabel('学科包')).toHaveValue('11408')
+  await expect(form.getByLabel('学科包')).toHaveAttribute('value', '11408')
   await expect(form.getByLabel('学科名称')).toHaveValue('11408 考研')
   await expect(chapter).toHaveValue('数据结构')
   await form.getByRole('button', {name:'操作系统'}).click()
   await expect(chapter).toHaveValue('操作系统')
   await form.getByLabel('学科名称').fill('我的计划')
-  await form.getByLabel('学科包').selectOption('guokao')
+  await pick(form.getByLabel('学科包'), 'guokao')
   await expect(form.getByLabel('学科名称')).toHaveValue('我的计划')
   await expect(chapter).toHaveValue('操作系统')
   await page.keyboard.press('Escape')

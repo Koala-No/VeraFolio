@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { chooseStudyMode, openPane, openRightTab, openDataManagement, openSprint, openStudyActions } from './nav'
+import { pick, chooseStudyMode, openPane, openRightTab, openDataManagement, openSprint, openStudyActions } from './nav'
 
 test('study pasted notes and retest in a standalone space without contacting a hub', async ({ page, context }) => {
   const api: string[] = []
@@ -15,7 +15,7 @@ test('study pasted notes and retest in a standalone space without contacting a h
   await button('新建空间').click()
   await page.getByLabel('学科名称').fill('计算机')
   await page.getByLabel('当前章节').fill('虚拟内存')
-  await page.getByLabel('学科包').selectOption('11408')
+  await pick(page.getByLabel('学科包'), '11408')
   await button('创建并进入').click()
   await button('阅读教材').click()
   await expect(page.getByRole('heading', { name: '虚拟内存' })).toBeVisible()
@@ -105,7 +105,7 @@ test('a queued draft survives switching spaces and immediately going back', asyn
   await page.getByRole('button', { name: '创建并进入' }).click()
   await expect(switcher).not.toHaveValue(first)
   const second = await switcher.inputValue()
-  await switcher.selectOption(first)
+  await pick(switcher, first)
   await chooseStudyMode(page, '直接测')
   const sheet = page.getByLabel('批量作答')
   await expect(sheet).toBeVisible()
@@ -122,7 +122,7 @@ test('a queued draft survives switching spaces and immediately going back', asyn
   await expect.poll(() => page.evaluate(async () =>
     (await navigator.locks.query()).pending!.some(lock => lock.name === 'verafolio-vault'))).toBe(true)
   await sheet.fill('A,B?')
-  await switcher.selectOption(second)
+  await pick(switcher, second)
   await expect(sheet).toHaveCount(0)
   await page.goBack()
   await expect(page).toHaveURL(quiz)

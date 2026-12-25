@@ -1,3 +1,4 @@
+import { pick } from './nav'
 import { expect, test } from '@playwright/test'
 
 test('an empty LocalVault remembers its first sync with an empty Hub', async ({ page }, info) => {
@@ -63,7 +64,7 @@ test('first launch offers chat and keeps device preferences and restore in Setti
   await button('外观').click()
   await button('深色').click()
   await button('通用').click()
-  await page.getByLabel('界面语言').selectOption('en-US')
+  await pick(page.getByLabel('界面语言'), 'en-US')
   await page.keyboard.press('Escape')
   await expect(button('Settings')).toBeFocused()
   if (info.project.name === 'mobile') await button('Collapse sidebar').click()
@@ -99,6 +100,7 @@ test('learning filters the actual chapter and opens its imported source', async 
   await expect(chapter).toBeVisible()
   await visit('资料')
   await button('添加资料').click()
+  await page.getByRole('dialog', { name: '添加到哪个空间？' }).getByRole('button', { name: /文档 · 项目约定/ }).click()
   await button('粘贴文字').click()
   await page.getByLabel('资料名称').fill('阅读要求')
   await page.getByLabel('资料正文').fill('提交前复核界面。')
@@ -207,7 +209,7 @@ test('adding a source to a library of several spaces requires a destination', as
   await page.getByLabel('资料正文').fill('函数的定义域是自变量的取值集合。')
   await button('导入文字').click()
   await expect(page.getByRole('heading', { name: /函数/ })).toBeVisible()
-  await page.goto('/?shelf=sources')
+  await page.goto('/sources')
   const source = page.getByRole('main').getByRole('button', { name: /函数/ })
   await expect(source).toContainText('代数')
   await expect(source).not.toContainText('几何')

@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 import type { BatchResult, Workbench } from '../src/api'
 import type { Archive } from '../src/syncVault'
-import { openPane, openStudyActions, openStudyTool } from './nav'
+import { pick, openPane, openStudyActions, openStudyTool } from './nav'
 
 async function source(page: Page, content = '定义：速度是位移随时间的变化率。公式 $v=s/t$。2 + 3 = 5。') {
   await page.goto('/')
@@ -69,7 +69,7 @@ test('study tasks keep the reader, outline and deck edits in their own views', a
   await openStudyTool(page, '生成闪卡')
   const front = deck.getByLabel('正面 1')
   await front.fill('保留导出时的改动')
-  await button('收起卡组').click()
+  await button('返回学习工具').click()
   await expect(prompt).toHaveValue('未录完的题目')
   await openStudyTool(page, '生成闪卡')
   await expect(front).toHaveValue('保留导出时的改动')
@@ -236,7 +236,7 @@ test('custom quiz opens at its scope and starts at the first question after a lo
   await topic.uncheck()
   await expect(start).toBeDisabled()
   await topic.check()
-  await button('关闭组卷').click()
+  await button('返回学习工具').click()
   await expect.poll(() => study.evaluate(el => el.scrollTop)).toEqual(offset)
   await openStudyTool(page, '按需组卷')
   await form.getByLabel('题数').fill('30')
@@ -331,9 +331,9 @@ test('user-confirmed question with uncertain answer creates one scoped mistake c
   await openPane(page, '学习主区')
   await page.getByText('从本页录入试题').click()
   const form = page.getByRole('form', {name:'录入试题'})
-  await form.getByLabel('题型').selectOption('judge')
+  await pick(form.getByLabel('题型'), 'judge')
   await form.getByLabel('题干').fill('速度有方向吗？')
-  await form.getByLabel('标准答案').selectOption('√')
+  await pick(form.getByLabel('标准答案'), '√')
   await form.getByLabel('我已核对题目、答案和出处').check()
   await button('确认录入').click()
   await expect(form.getByLabel('题干')).toHaveValue('')

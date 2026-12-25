@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test'
+import { expect, type Locator, type Page } from '@playwright/test'
 
 export async function openPane(page: Page, pane: '资料与目录' | '学习主区' | '解析与进度' | 'Sources' | 'Study' | 'Insights') {
   if (page.viewportSize()!.width < 1100) {
@@ -85,4 +85,12 @@ export async function openSprint(page: Page) {
   await openStudyActions(page)
   const trigger = page.getByRole('button', { name: '10 分钟冲刺', exact: true })
   if ((await trigger.getAttribute('aria-pressed')) !== 'true') await trigger.click()
+}
+
+export async function pick(field: Locator, value: string | {label: string} | {index: number}) {
+  if (await field.getAttribute('aria-expanded') !== 'true') await field.click()
+  const options = field.page().getByRole('listbox')
+  if (typeof value === 'string') await options.locator(`[role="option"][data-value="${value}"]`).click()
+  else if ('index' in value) await options.getByRole('option').nth(value.index).click()
+  else await options.getByRole('option', {name: value.label, exact: true}).click()
 }

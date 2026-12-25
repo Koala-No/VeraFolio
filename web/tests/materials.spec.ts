@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { expect, test as base, type Route } from '@playwright/test'
-import { chooseStudyMode, openStudyActions, openDataManagement, openPane, openRightTab, openSettings } from './nav'
+import { pick, chooseStudyMode, openStudyActions, openDataManagement, openPane, openRightTab, openSettings } from './nav'
 import { lessons } from './formats'
 
 const test = base.extend<{ space: string }>({
@@ -27,7 +27,7 @@ test('a repeated citation retains the full page in the article and evidence pane
   await request.patch('/api/spaces/' + space + '/documents/' + id, {
     data: { chapter: '循环队列', topics: ['判空'], excluded_pages: [] },
   })
-  await page.goto('/?space=' + space)
+  await page.goto('/space/' + space)
   await page.getByRole('button', { name: '回到原文' }).click()
   const citation = page.getByRole('region', { name: '原文出处' })
   await expect(citation.locator('p')).toHaveText(text)
@@ -52,7 +52,7 @@ test('each external embedding request requires its own scoped preview and confir
       await route.continue()
     })
   }
-  await page.goto('/?space=' + space)
+  await page.goto('/space/' + space)
   await openPane(page, '资料与目录')
   const materials = page.getByRole('region', { name: '学习资料' })
   await materials.getByRole('button', { name: '导入资料' }).click()
@@ -94,23 +94,23 @@ test('confirm personal questions from the current page and grade a mixed answer 
   await request.patch(path + '/' + id, {
     data: { chapter: '循环队列', topics: ['队长', '空队列判断'], excluded_pages: [] },
   })
-  await page.goto('/?space=' + space)
+  await page.goto('/space/' + space)
   await page.getByText('从本页录入试题', { exact: true }).click({ timeout: 3000 })
   const form = page.getByRole('form', { name: '录入试题' })
   await expect(form).toContainText('课程讲义 · 第 1 页')
   const submit = form.getByRole('button', { name: '确认录入' })
-  await form.getByLabel('所属考点').selectOption('队长')
+  await pick(form.getByLabel('所属考点'), '队长')
   await form.getByLabel('题干').fill('front 为 0、rear 为 2 时有几个元素？')
   await form.getByLabel('四个选项').fill('1\n2\n3\n4')
-  await form.getByLabel('标准答案').selectOption('B')
+  await pick(form.getByLabel('标准答案'), 'B')
   await expect(submit).toBeDisabled()
   await form.getByRole('checkbox').check()
   await submit.click()
   await expect(form).toContainText('已录入')
-  await form.getByLabel('题型').selectOption({ label: '判断题' })
-  await form.getByLabel('所属考点').selectOption('空队列判断')
+  await pick(form.getByLabel('题型'), { label: '判断题' })
+  await pick(form.getByLabel('所属考点'), '空队列判断')
   await form.getByLabel('题干').fill('预留一格时，front 等于 rear 表示队满。')
-  await form.getByLabel('标准答案').selectOption('×')
+  await pick(form.getByLabel('标准答案'), '×')
   await form.getByRole('checkbox').check()
   await submit.click()
   await expect(form.getByLabel('题干')).toHaveValue('')
@@ -143,7 +143,7 @@ test('confirm personal questions from the current page and grade a mixed answer 
   await expect(article).toContainText('标准答案 ×')
   await expect(article).not.toContainText('undefined')
   await article.getByRole('button', { name: '提出异议' }).last().click()
-  await article.getByLabel('更正答案').selectOption('√')
+  await pick(article.getByLabel('更正答案'), '√')
   await article.getByRole('button', { name: '确认更正' }).click()
   await expect(article).toContainText('答案更正记录')
   await openRightTab(page, '掌握进度')
@@ -164,7 +164,7 @@ test('personal practice remains open to review and dispute after returning to th
     },
   })
   expect(posted.status()).toBe(201)
-  await page.goto('/?space=' + space)
+  await page.goto('/space/' + space)
   await chooseStudyMode(page, '逐题练')
   const practice = page.getByRole('region', { name: '变式练习' })
   await expect(practice).toContainText('个人题库 · 已确认')
@@ -176,7 +176,7 @@ test('personal practice remains open to review and dispute after returning to th
   await expect(practice).not.toContainText('已查看解析')
   await expect(practice.getByText(/已知答案|结合原文核对/)).toHaveText(['录题时已知答案，本次作答不算独立通过。'])
   await openSettings(page)
-  await page.getByLabel('界面语言').selectOption('en-US')
+  await pick(page.getByLabel('界面语言'), 'en-US')
   await page.keyboard.press('Escape')
   await openPane(page, 'Study')
   const english = page.getByRole('region', { name: 'Variant practice' })
@@ -184,7 +184,7 @@ test('personal practice remains open to review and dispute after returning to th
   await expect(english.getByRole('status')).toContainText('You entered the answer key, so this attempt cannot count as an independent pass.')
   await expect(english.getByRole('status')).not.toContainText(/\p{Script=Han}/u)
   await openSettings(page)
-  await page.getByLabel('Interface language').selectOption('zh-CN')
+  await pick(page.getByLabel('Interface language'), 'zh-CN')
   await page.keyboard.press('Escape')
   await openPane(page, '学习主区')
   await chooseStudyMode(page, '先学后测')
@@ -200,7 +200,7 @@ test('personal practice remains open to review and dispute after returning to th
   await history.getByRole('button', { name: '撤回异议' }).press('Enter')
   await expect(history).toContainText('答错')
   await history.getByRole('button', { name: '提出异议' }).click()
-  await history.getByLabel('更正答案').selectOption('×')
+  await pick(history.getByLabel('更正答案'), '×')
   await history.getByRole('button', { name: '确认更正' }).click()
   await expect(history).toContainText('答对（不确定）')
   await expect(history).toContainText('待独立验证')
@@ -222,7 +222,7 @@ test('paste a personal chapter, edit its topics and save exclusions in this spac
   page,
   space,
 }) => {
-  await page.goto('/?space=' + space)
+  await page.goto('/space/' + space)
   await openPane(page, '资料与目录')
   const materials = page.getByRole('region', { name: '学习资料' })
   await expect(materials).toBeVisible()
@@ -269,7 +269,7 @@ with pymupdf.open() as pdf:
     ],
     { cwd: '..' },
   )
-  await page.goto('/?space=' + space)
+  await page.goto('/space/' + space)
   await openPane(page, '资料与目录')
   const materials = page.getByRole('region', { name: '学习资料' })
   const preview = { space_id: space, provider: 'https://embeddings.test/', model: 'test', passages: ['Queues'] }
@@ -304,7 +304,7 @@ with pymupdf.open() as pdf:
 })
 
 test('a new Hub source supports reading and a practice check before a question bank exists', async ({ page, space }) => {
-  await page.goto('/?space=' + space)
+  await page.goto('/space/' + space)
   await openPane(page, '资料与目录')
   const materials = page.getByRole('region', { name: '学习资料' })
   await materials.locator('input[data-import]').setInputFiles(lessons()[1])
@@ -329,9 +329,9 @@ test('a new Hub source supports reading and a practice check before a question b
 })
 
 test('Hub imports translate known failures and preserve an unfamiliar server diagnostic', async ({ page, space }) => {
-  await page.goto('/?space=' + space)
+  await page.goto('/space/' + space)
   await openSettings(page)
-  await page.getByLabel('界面语言').selectOption('en-US')
+  await pick(page.getByLabel('界面语言'), 'en-US')
   await page.keyboard.press('Escape')
   await openPane(page, 'Sources')
   const materials = page.getByRole('region', { name: 'Study materials' })
@@ -353,7 +353,7 @@ test('Hub imports translate known failures and preserve an unfamiliar server dia
 })
 
 test('an incomplete embedding preview cannot authorize an import', async ({ page, space }) => {
-  await page.goto('/?space=' + space)
+  await page.goto('/space/' + space)
   await openPane(page, '资料与目录')
   const materials = page.getByRole('region', { name: '学习资料' })
   await page.route('**/documents/stream', route => route.fulfill({
@@ -376,7 +376,7 @@ test('follow up inline and withdraw the citation as soon as its page is excluded
   await request.post('/api/spaces/' + space + '/documents', {
     data: { name: '个人笔记', text: '长度公式\n' + passage + '\n尾注' },
   })
-  await page.goto('/?space=' + space)
+  await page.goto('/space/' + space)
   await openPane(page, '资料与目录')
   await page.getByRole('button', { name: '搜索资料' }).press('Enter')
   const question = page.getByRole('textbox', { name: '追问资料' })
@@ -421,7 +421,7 @@ for (const action of ['delete', 'exclude']) {
     })
     expect((await add(1, '已撤回的题目')).status()).toBe(201)
     if (action === 'exclude') expect((await add(2, '保留的题目')).status()).toBe(201)
-    await page.goto('/?space=' + space)
+    await page.goto('/space/' + space)
     await chooseStudyMode(page, '直接测')
     const sheet = page.getByLabel('批量作答')
     await sheet.fill(action === 'delete' ? '√' : '√,×?')
@@ -460,7 +460,7 @@ for (const action of ['delete', 'exclude']) {
     const passage = '取模运算保证下标不越界。'
     await request.post(url + '/documents', { data: { name: 'A 笔记', text: '循环队列\n下标\n' + passage } })
     await request.post(url + '/documents', { data: { name: 'B 笔记', text: '循环队列\n队列先进先出。' } })
-    await page.goto('/?space=' + space)
+    await page.goto('/space/' + space)
     const card = page.getByRole('article', { name: '学习区' })
     await expect(card).toContainText(passage)
     const question = page.getByLabel('向 AI 追问')
@@ -535,7 +535,7 @@ test('a late page turn cannot restore an excluded passage or its citation', asyn
   await request.post(url + '/documents', {
     data: { name: '个人笔记', text: '循环队列\n' + first + '\n\n下标\n' + excluded },
   })
-  await page.goto('/?space=' + space)
+  await page.goto('/space/' + space)
   const card = page.getByRole('article', { name: '学习区' })
   await expect(card).toContainText(first)
   let capture!: (route: Route) => void
@@ -571,7 +571,7 @@ test('cancel or confirm permanent removal of the selected document and space', a
   await request.post('/api/spaces/' + space + '/documents', {
     data: { name: '私人讲义', text: '尾指针位置' },
   })
-  await page.goto('/?space=' + space)
+  await page.goto('/space/' + space)
   await openPane(page, '资料与目录')
   await page.getByRole('button', { name: /私人讲义/ }).click()
   const remove = page.getByRole('button', { name: '删除资料', exact: true })
@@ -589,7 +589,7 @@ test('cancel or confirm permanent removal of the selected document and space', a
   await page.getByRole('button', { name: '永久删除空间' }).click()
   await page.getByRole('button', { name: '立即执行' }).click()
   await expect(page.getByRole('banner')).toContainText('408')
-  await page.goto('/?space=' + space)
+  await page.goto('/space/' + space)
   await expect(page.getByRole('alert')).toContainText('学习空间不存在')
 })
 
@@ -622,7 +622,7 @@ test('T07 · an interrupted answer can be retried and checked against the source
   await request.post('/api/spaces/' + space + '/documents', {
     data: { name: '笔记', text: '循环队列\n队列长度可用下标差表示。\n仅供本地阅读' },
   })
-  await page.goto('/?space=' + space)
+  await page.goto('/space/' + space)
   const tutor = page.getByRole('region', { name: 'AI 辅导' })
   const input = tutor.getByLabel('向 AI 追问')
   await input.fill('队列长度')
@@ -678,7 +678,7 @@ test('T01 · review the exact in-scope passages, then decline without granting a
     await request.patch(own + '/' + (await doc.json()).id, {
       data: { chapter: '循环队列', topics: ['队列长度'], excluded_pages: [2] },
     })
-    await page.goto('/?space=' + space)
+    await page.goto('/space/' + space)
     const question = page.getByRole('textbox', { name: '向 AI 追问' })
     await expect(question).toBeVisible()
     await question.fill('队列长度')
@@ -716,12 +716,12 @@ test('T01 · review the exact in-scope passages, then decline without granting a
     await openPane(page, '学习主区')
     await page.getByRole('button', { name: '预览外发', exact: true }).click()
     await expect(preview).toBeFocused()
-    await page.getByLabel('切换学习空间').selectOption(id)
+    await pick(page.getByLabel('切换学习空间'), id)
     await expect(page.getByRole('banner')).toContainText('另一学科')
     await openRightTab(page, '记忆与同步')
     await expect(pending).toHaveCount(0)
     await expect(privacy).not.toContainText(first)
-    await page.getByLabel('切换学习空间').selectOption(space)
+    await pick(page.getByLabel('切换学习空间'), space)
     await expect(page.getByRole('banner')).toContainText('资料测试')
     await page.reload()
     await openRightTab(page, '记忆与同步')
@@ -738,7 +738,7 @@ test('only the latest preview can be sent, and cancelling never revives its pred
   await request.post('/api/spaces/' + space + '/documents', {
     data: { name: '笔记', text: '循环队列\n队列长度可用下标差表示。' },
   })
-  await page.goto('/?space=' + space)
+  await page.goto('/space/' + space)
   await page.getByRole('button', { name: '生成本页变式' }).click()
   const review = page.getByRole('region', { name: '外发预览' })
   const pending = page.getByRole('region', { name: '待外发片段' })
@@ -773,7 +773,7 @@ test('cancel a slow answer from the keyboard and revoke consent without losing l
   await request.post('/api/spaces/' + space + '/documents', {
     data: { name: '笔记', text: '循环队列\n空位判定需要核对约定。' },
   })
-  await page.goto('/?space=' + space)
+  await page.goto('/space/' + space)
   const tutor = page.getByRole('region', { name: 'AI 辅导' })
   const input = tutor.getByLabel('向 AI 追问')
   const send = tutor.getByRole('button', { name: /^(授权并发送|确认发送)$/ })
@@ -821,7 +821,7 @@ test('generate a practice-only variant from a personal card, pause and resume wi
   await request.post('/api/spaces/' + space + '/documents', {
     data: { name: '个人笔记', text: '循环队列\n取模运算保证下标不越界。\n\n下一页的讲义' },
   })
-  await page.goto('/?space=' + space)
+  await page.goto('/space/' + space)
   const generate = page.getByRole('button', { name: '生成本页变式' })
   await expect(generate).toBeVisible()
   await generate.press('Enter')

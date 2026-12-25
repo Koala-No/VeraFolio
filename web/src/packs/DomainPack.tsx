@@ -1,3 +1,4 @@
+import { Combobox } from '../Popover'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { BookOpen, ChevronDown, FilePlus, FolderOpen, ListChecks } from 'lucide-react'
 import { request, type Workbench } from '../api'
@@ -9,11 +10,9 @@ import './domain.css'
 export function PackPicker({ value, change }: { value?: string; change?: (id: string) => void }) {
   const { t } = useLanguage()
   return <label className="grid gap-1 min-w-0">{t('学科包', 'Domain pack')}
-    <select className="vf-pack-select" name="pack" value={value}
-      onChange={event => change?.(event.target.value)}>
-      <option value="">{t('通用学习', 'General study')}</option>
-      {[...packs].map(([id, pack]) => <option key={id} value={id}>{t(...pack.name)}</option>)}
-    </select>
+    <Combobox className="vf-pack-select" name="pack" value={value} onChange={change}
+      options={[{value:'',label:t('通用学习','General study')},
+        ...[...packs].map(([id,pack])=>({value:id,label:t(...pack.name)}))]} />
   </label>
 }
 
@@ -97,11 +96,9 @@ export function DomainPack({space, reading, onRead, ref}: {
       })}
     </div>
     <label className="vf-pack-label">{t('教材约定', 'Convention')}
-      <select value={domain.preset}
-        disabled={save.isPending} onChange={event => save.mutate({...domain, preset: event.target.value})}>
-        <option value="">{t('按原文', 'Use source')}</option>
-        {Object.entries(pack.conventions).map(([id,label]) => <option key={id} value={id}>{t(...label)}</option>)}
-      </select>
+      <Combobox value={domain.preset} disabled={save.isPending} onChange={preset=>save.mutate({...domain,preset})}
+        options={[{value:'',label:t('按原文','Use source')},
+          ...Object.entries(pack.conventions).map(([id,label])=>({value:id,label:t(...label)}))]} />
     </label>
     {save.error && <p role="alert">{t('教材约定未保存，请重新选择。', 'Convention not saved. Select it again.')}</p>}
   </>

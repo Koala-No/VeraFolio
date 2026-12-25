@@ -1,5 +1,5 @@
 import { expect, test, type Page, type TestInfo } from '@playwright/test'
-import { chooseStudyMode, openPane, openSettings } from './nav'
+import { pick, chooseStudyMode, openPane, openSettings } from './nav'
 
 async function capture(page: Page, info: TestInfo, name: string) {
   await page.evaluate(() => document.fonts.ready)
@@ -12,7 +12,7 @@ test.beforeEach(async ({ page }) => {
   await button('新建空间').click()
   await page.getByLabel('学科名称').fill('计算机')
   await page.getByLabel('当前章节').fill('虚拟内存')
-  await page.getByLabel('学科包').selectOption('11408')
+  await pick(page.getByLabel('学科包'), '11408')
   await button('创建并进入').click()
   await button('阅读教材').click()
   await expect(page.getByRole('heading', { name: '虚拟内存' })).toBeVisible()
@@ -20,7 +20,7 @@ test.beforeEach(async ({ page }) => {
   await button('导入资料').click()
   await page.locator('input[data-import]').setInputFiles({name:'Paging.md', mimeType:'text/markdown',
     buffer:Buffer.from('LRU 置换最久没有使用的页面。\n\nFIFO 置换最先装入的页面。')})
-  await expect(page.locator('[data-stage=ready]').first()).toBeVisible()
+  await expect(page.locator('[data-stage=ready]').first()).toBeAttached()
   await chooseStudyMode(page, '直接测')
   await expect(page.getByRole('group', { name: /^1\./ })).toContainText('LRU')
 })
@@ -30,7 +30,7 @@ test('quiz distinguishes a knowledge gap from skipping a known item or answering
   await page.getByRole('button', { name: '外观' }).click()
   await page.getByRole('button', { name: '深色' }).click()
   await page.getByRole('button', { name: '通用' }).click()
-  await page.getByLabel('界面语言').selectOption('en-US')
+  await pick(page.getByLabel('界面语言'), 'en-US')
   await page.keyboard.press('Escape')
   await openPane(page, 'Study')
   const title = page.getByRole('heading', { name: 'Chapter quiz' })
@@ -38,13 +38,9 @@ test('quiz distinguishes a knowledge gap from skipping a known item or answering
   if (info.project.name === 'mobile') {
     await page.setViewportSize({ width: 320, height: 800 })
     await capture(page, info, 'quiz-en-320')
-    const button = (await back.boundingBox())!
-    expect(button.width).toBeGreaterThanOrEqual(44)
-    expect(button.height).toBeGreaterThanOrEqual(44)
-    expect(button.y).toBeLessThan((await title.boundingBox())!.y + 32)
-    await back.focus()
-    await page.keyboard.press('Shift+Tab')
-    await expect(page.getByRole('link', { name: /^Answer sheet/ })).toBeFocused()
+    await expect(back).toHaveCount(0)
+    await expect(title).toBeInViewport()
+    await expect(page.getByRole('link', { name: /^Answer sheet/ })).toBeInViewport()
     await page.setViewportSize({ width: 360, height: 800 })
   }
   const first = page.getByRole('group', { name: /^1\./ })

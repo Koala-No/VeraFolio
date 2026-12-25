@@ -311,6 +311,11 @@ export function Quiz({
         saved.current = await request<DraftSubmission>('/' + space.id + '/draft', 'PUT', change)
         if (!server && latest.current === change) {
           latest.current = undefined
+          // Reopening a recently created space can mount from cache before the vault refetch completes.
+          const draft = saved.current
+          client.setQueryData<Workbench>(['space', space.id], cached =>
+            cached?.draft?.batch_token === draft.batch_token && cached.draft.revision < draft.revision
+              ? { ...cached, draft } : cached)
           if (mounted.current) setStatus('saved')
         } else if (current()) {
           await localDraft(space.id, { space: { ...space, draft: saved.current }, pending: false })
@@ -343,7 +348,7 @@ export function Quiz({
     <nav id="answer-sheet" tabIndex={-1} className="quiz-sheet" aria-label={t('测验题号', 'Quiz questions')}>
       <header>
         <h2>
-          <ListChecks aria-hidden />
+
           <label htmlFor="sheet">{t('批量作答', 'Batch answers')}</label>
         </h2>
         <p role="status" className={typeof status === 'object' ? 'unsaved' : 'om-muted-note'}>

@@ -84,6 +84,35 @@ test('Missing stems and absent local assets cannot disclose or activate a key', 
   assert.equal(missing.missingImages,1)
 })
 
+test('A question under its title needs no extra stem heading and options alone do not make a stem', async () => {
+  const files = new Map(['该缓冲区的逻辑结构应该是（）。', ''].map((prompt, i) => [
+    'q00' + i + '.md', new File([[
+      '---', 'doc_type: 题目', 'question_id: "DS-2009#q1"', '科目: 408', '模块: 单项选择题', '---',
+      '', '# 2009年408（统考）第 1 题', '', prompt, '', '## 选项', 'A. 栈', 'B. 队列', 'C. 树', 'D. 图',
+      '## 参考答案', 'B', '## 解析', '先进先出。',
+    ].join('\r\n')], 'q.md'),
+  ] as const))
+  const {items:[q, missing]} = await importBank(files)
+  assert.equal(q.stem, '该缓冲区的逻辑结构应该是（）。\nA. 栈\nB. 队列\nC. 树\nD. 图')
+  assert.deepEqual(q.choice, {prompt:'该缓冲区的逻辑结构应该是（）。', options:['栈','队列','树','图']})
+  assert.equal(q.suspended, false)
+  assert.equal(missing.stem, '')
+  assert.equal(missing.suspended, true)
+})
+
+test('Inline seven-choice keys work for a TXT passage and split Markdown cards with numbered metadata', async () => {
+  const body = ['题干：七选五','[41] [42] [43] [44] [45]','选项：',
+    ...[...'ABCDEFG'].map(letter => letter + '. Choice ' + letter)].join('\n')
+  const files = new Map([['q001.txt',new File([body, '\n参考答案：A B C D E\n解析：顺序。'], 'q001.txt')]])
+  for (const [i, field] of ['题号: 42', 'question_id: "EN-2025#q043"'].entries()) {
+    const source = ['---','doc_type: 题目','模块: 选句',field,'---',body,'答案：' + 'EG'[i]].join('\n')
+    files.set('split/q00' + i + '.md',new File([source], 'q.md'))
+  }
+  const {items} = await importBank(files)
+  assert.deepEqual(items.map(q => q.seven?.keys), [[...'ABCDE'], ['', 'E', 'G', '', '']])
+  assert.ok(items.every(q => !q.suspended))
+})
+
 test('A shared seven-choice passage is one practice item with ordered blanks and no inferred keys', async () => {
   const files = new Map<string, File>()
   function add(paper: string, number: number, key: string, passage = 'Walk', choices = 'ABCDEFG') {

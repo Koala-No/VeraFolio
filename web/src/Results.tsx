@@ -227,7 +227,7 @@ export function ResultsLedger({
             onJumpToCenter?.()
           }}
         >
-          <RotateCcw aria-hidden /> {t('重新作答', 'Retake quiz')}
+          <RotateCcw aria-hidden /> {t('重新作答原卷', 'Retake original quiz')}
         </button>
         {space.material_space && <button disabled={pending} onClick={() => {
           study({restart_batch: attempts[0].batch_token, latest:true})

@@ -1,5 +1,6 @@
+import { Popover } from './Popover'
 import { ArrowLeft, BookOpen, ChevronDown, ChevronRight, ChevronUp } from 'lucide-react'
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import type { Card } from './api'
 import { ReaderMarkdown } from './AnswerMarkdown'
 import { useLanguage } from './language'
@@ -22,31 +23,11 @@ export function ScopeDropdown({ trigger, dismiss, children, files, cards, positi
   position: number
 }) {
   const {t} = useLanguage()
-  const panel = useRef<HTMLDivElement>(null)
   const currentSection = useRef<HTMLButtonElement>(null)
   const [directory, setDirectory] = useState<number>()
   useLayoutEffect(() => {
-    const menu = panel.current!
-    const first = menu.querySelector<HTMLElement>('button:enabled,summary') ?? menu
-    first.focus({preventScroll: true})
-  }, [])
-
-  useLayoutEffect(() => {
     if (currentSection.current) currentSection.current.focus()
   }, [directory])
-
-  useEffect(() => {
-    function outside(event: Event) {
-      const target = event.target as Node
-      if (!trigger.current!.contains(target) && !panel.current!.contains(target)) dismiss()
-    }
-    document.addEventListener('pointerdown', outside)
-    document.addEventListener('focusin', outside)
-    return () => {
-      document.removeEventListener('pointerdown', outside)
-      document.removeEventListener('focusin', outside)
-    }
-  }, [trigger, dismiss])
 
   const current = cards[position]?.citation?.document_id
   function file(indices: number[], active: boolean) {
@@ -80,7 +61,7 @@ export function ScopeDropdown({ trigger, dismiss, children, files, cards, positi
       })}</ol>}
     </div>
   }
-  return <div ref={panel} className="om-scope-panel" id="om-scope-panel"
+  return <Popover anchor={trigger} onDismiss={dismiss} className="om-scope-panel" id="om-scope-panel"
     role="region" aria-label={t('学习范围', 'Study scope')} tabIndex={-1}>
     {current && files.has(current) && <nav aria-label={t('切换资料', 'Switch document')}>
       <h2>{t('当前资料', 'Current document')}</h2>
@@ -89,7 +70,7 @@ export function ScopeDropdown({ trigger, dismiss, children, files, cards, positi
       {Array.from(files, ([id, indices]) => id !== current && file(indices, false))}
     </nav>}
     {children}
-  </div>
+  </Popover>
 }
 
 export function ReadingNeighbors({ cards, indices, before, pending, select }: Navigation & {

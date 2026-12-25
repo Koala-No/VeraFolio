@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { chooseStudyMode, expectSampleScope, openPane, openScope, openStudyActions } from './nav'
+import { pick, chooseStudyMode, expectSampleScope, openPane, openScope, openStudyActions } from './nav'
 
 test('direct test starts immediately and keeps the same reading spot on return', async ({ page }) => {
   await page.goto('/')
@@ -72,7 +72,7 @@ test('each space keeps its scope, reading card and mode after switching or reloa
   await expect(units).toHaveText([/未覆盖\s*数学一 · 极限/])
   await expect(scope).not.toContainText('数据结构')
   await expect(scope.getByRole('button', { name: '直接测', exact: true })).toHaveAttribute('aria-pressed', 'true')
-  await page.getByRole('combobox', { name: '切换学习空间' }).selectOption({ label: '408 · 栈与队列' })
+  await pick(page.getByRole('combobox', { name: '切换学习空间' }), { label: '408 · 栈与队列' })
   await openStudyActions(page)
   await expect(scope.getByRole('button', { name: '先学后测', exact: true })).toHaveAttribute('aria-pressed', 'true')
   await expectSampleScope(page)
@@ -97,7 +97,7 @@ test('chapter outline jumps to a named explanation and tracks the saved position
 })
 
 test('a missing space link reports the problem before offering an explicit return', async ({ page }) => {
-  await page.goto('/?space=99999999-9999-4999-8999-999999999999')
+  await page.goto('/space/99999999-9999-4999-8999-999999999999')
   await expect(page.getByRole('alert')).toContainText('学习空间不存在')
   await expect(page.getByRole('article')).toHaveCount(0)
   await page.getByRole('link', { name: '返回学习空间' }).click()

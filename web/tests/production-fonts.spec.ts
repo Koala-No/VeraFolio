@@ -42,7 +42,7 @@ test('standalone controls, reading and code render with the bundled fonts', asyn
   await page.locator('input[data-import]').setInputFiles({
     name: 'Area.md', mimeType: 'text/markdown', buffer: Buffer.from('Area 是长和宽的**乘积** `a * b`。'),
   })
-  await expect(page.locator('[data-stage=ready]')).toBeVisible()
+  await expect(page.locator('[data-stage=ready]')).toBeAttached()
   await openPane(page, '学习主区')
   await expect(page.getByRole('article').locator('code')).toHaveText('a * b')
   await page.evaluate(() => document.fonts.ready)

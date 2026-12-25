@@ -1,3 +1,4 @@
+import { Combobox } from './Popover'
 import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { EmbeddingApproval, request } from './api'
@@ -10,6 +11,10 @@ export function RetrievalSettings({ space, data }: { space: string; data: Retrie
   const path = '/' + space + '/retrieval'
   const [backend, setBackend] = useState<string>()
   const [edited, setEdited] = useState(false)
+  function markEdited() {
+    setEdited(true)
+    update.reset()
+  }
   const cache = useQueryClient()
   const queryKey = ['retrieval', space]
   const update = useMutation({
@@ -63,26 +68,23 @@ export function RetrievalSettings({ space, data }: { space: string; data: Retrie
       <p>{t(`共 ${count} 份资料`, count === 1 ? '1 source' : `${count} sources`)}</p>
       <p>{t('当前索引', 'Current index')} · {fingerprint(active)}</p>
       {pending && <p>{t('目标索引', 'Next index')} · {fingerprint(target)}</p>}
-      <form key={JSON.stringify(target)} onChange={() => {
-        setEdited(true)
-        update.reset()
-      }} onSubmit={event => {
+      <form key={JSON.stringify(target)} onChange={markEdited} onSubmit={event => {
         event.preventDefault()
         update.mutate(event.currentTarget)
       }}>
         <fieldset disabled={update.isPending}>
           <div className="om-preferences">
             <label>{t('向量数据库', 'Vector database')}
-              <select name="backend" value={backend ?? target.backend} onChange={event => setBackend(event.target.value)}>
-                {server ? <option value="pgvector">pgvector</option> : <option value="sqlite">LocalSqliteVec</option>}
-                <option value="qdrant" disabled={!!server && !data.qdrant}>Qdrant</option>
-              </select>
+              <Combobox name="backend" value={backend ?? target.backend} onChange={value => { setBackend(value); markEdited() }} options={[
+                server ? {value:'pgvector',label:'pgvector'} : {value:'sqlite',label:'LocalSqliteVec'},
+                {value:'qdrant',label:'Qdrant',disabled:!!server && !data.qdrant},
+              ]} />
             </label>
             <label>{t('向量提供方', 'Embedding provider')}
-              <select name="provider" defaultValue={target.provider}>
-                <option value="local">{t('本地词项向量', 'Local lexical vectors')}</option>
-                <option value="openai" disabled={!external}>{external?.model ?? t('兼容 OpenAI 的服务', 'OpenAI-compatible')}</option>
-              </select>
+              <Combobox name="provider" defaultValue={target.provider} onChange={markEdited} options={[
+                {value:'local',label:t('本地词项向量','Local lexical vectors')},
+                {value:'openai',label:external?.model ?? t('兼容 OpenAI 的服务','OpenAI-compatible'),disabled:!external},
+              ]} />
             </label>
             {(backend ?? target.backend) === 'qdrant' && !server && <>
               <label>{t('Qdrant 地址', 'Qdrant URL')}<input name="address" type="url" required defaultValue={target.store_endpoint}

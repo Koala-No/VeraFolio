@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { ArrowRight, BookOpen, BookText, ChevronRight, ClipboardCheck, FileText, FolderClosed, Pin, Plus, Route, Upload } from 'lucide-react'
+import { ArrowRight, BookOpen, BookText, ChevronRight, ClipboardCheck, FileText, Pin, Plus, Route, Upload } from 'lucide-react'
 import { useState } from 'react'
 import { request, type Space, type SpaceOverview } from './api'
 import { useLanguage, type Translate } from './language'
@@ -51,7 +51,7 @@ export function useLearning(catalog: Space[], navigate: OpenSpace, includeSource
 }
 
 function statusText(status: SpaceOverview, t: Translate) {
-  if (status.pending) return t('继续作答', 'Resume')
+  if (status.pending) return t('继续上次测验', 'Resume last quiz')
   if (status.kind === 'space') return t('未开始', 'Not started')
   if (status.kind === 'practice') return t('继续练习', 'Continue practice')
   if (status.kind === 'mastery' && status.progress !== undefined)
@@ -128,12 +128,12 @@ export function HomeLearning({ learning, page, create, add, allSpaces }: {
       <h1>{documents ? t('我的资料', 'Your sources') : t('我的学习', 'Your learning')}</h1>
       {counts}
       <div className="vf-catalog-actions">
-        <button className={documents ? 'vf-secondary' : 'primary'} onClick={create} aria-haspopup="dialog">
+        <button className="vf-secondary" onClick={create} aria-haspopup="dialog">
           <Plus aria-hidden/>{t('创建空间', 'Create space')}
         </button>
-        {documents && <button className="primary" onClick={add} aria-haspopup="dialog">
+        <button className="primary" onClick={add} aria-haspopup="dialog">
           <Upload aria-hidden/>{t('添加资料', 'Add sources')}
-        </button>}
+        </button>
       </div>
     </header>
     <div className="vf-filters">
@@ -145,7 +145,6 @@ export function HomeLearning({ learning, page, create, add, allSpaces }: {
     </div>
     {load}
     {!pending && !failed && !(documents ? visibleSources.length : visibleSpaces.length) && <div className="vf-empty">
-      {documents ? <FolderClosed aria-hidden/> : <BookOpen aria-hidden/>}
       <p>{!empty ? t('未找到匹配项', 'No matches') : documents ? t('暂无资料', 'No sources yet') : t('暂无学习空间', 'No spaces yet')}</p>
       {!empty ? <button className="vf-secondary" onClick={() => { setQuery(''); setFilter('all') }}>{t('重置筛选', 'Clear filters')}</button> :
         <p>{documents ? t('点击「添加资料」，选择文件或粘贴文字。', 'Choose Add sources to upload a file or paste text.') :

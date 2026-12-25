@@ -1,3 +1,4 @@
+import { Combobox } from './Popover'
 import { preferenceKey } from './persistence'
 import { createContext, useContext, useLayoutEffect, useState, type ReactNode } from 'react'
 
@@ -45,23 +46,24 @@ export function useLanguage() {
 
 export function LanguageControls() {
   const { ui, setUI, output, setOutput, t } = useLanguage()
+  useLayoutEffect(() => {
+    document.activeElement?.closest('.om-languages')?.scrollIntoView({ block: 'nearest' })
+  }, [ui, output])
   return (
     <div className="om-preferences om-languages" onMouseDown={event => {
       if (event.detail > 1) event.preventDefault()
     }}>
       <label>
         {t('界面语言', 'Interface language')}
-        <select value={ui} onChange={event => setUI(event.target.value)}>
-          <option value="zh-CN" lang="zh-CN">简体中文界面</option>
-          <option value="en-US" lang="en-US">English interface</option>
-        </select>
+        <Combobox value={ui} onChange={setUI} options={[
+          {value:'zh-CN',label:'简体中文界面',lang:'zh-CN'}, {value:'en-US',label:'English interface',lang:'en-US'},
+        ]} />
       </label>
       <label>
         {t('模型输出语言', 'Model output language')}
-        <select value={output} onChange={event => setOutput(event.target.value)}>
-          <option value="zh-CN" lang="zh-CN">用简体中文回答</option>
-          <option value="en-US" lang="en-US">Reply in English</option>
-        </select>
+        <Combobox value={output} onChange={setOutput} options={[
+          {value:'zh-CN',label:'用简体中文回答',lang:'zh-CN'}, {value:'en-US',label:'Reply in English',lang:'en-US'},
+        ]} />
       </label>
     </div>
   )

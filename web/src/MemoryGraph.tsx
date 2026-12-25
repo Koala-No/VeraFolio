@@ -1,3 +1,4 @@
+import { Combobox } from './Popover'
 import { useMemo, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, Network } from 'lucide-react'
 import { useLanguage } from './language'
@@ -124,9 +125,8 @@ export function MemoryGraph({ data, sessions }: {
       {pages.length > 1 && <div className="memory-pages" role="group" aria-label={t('记忆图谱分页','Memory graph pages')}>
         <button type="button" aria-label={t('上一页','Previous page')} aria-disabled={current === 0}
           onClick={() => changePage(current-1)}><ChevronLeft aria-hidden /></button>
-        <select aria-label={t('图谱页码','Graph page')} value={current} onChange={e=>changePage(Number(e.target.value))}>
-          {pages.map((_,i) => <option key={i} value={i}>{i+1} / {pages.length}</option>)}
-        </select>
+        <Combobox aria-label={t('图谱页码','Graph page')} value={String(current)} onChange={v=>changePage(Number(v))}
+          options={pages.map((_,i)=>({value:String(i),label:(i+1)+' / '+pages.length}))} />
         <span className="sr-only" role="status">{t(`第 ${current+1} / ${pages.length} 页`,`Page ${current+1} of ${pages.length}`)}</span>
         <button type="button" aria-label={t('下一页','Next page')} aria-disabled={current === pages.length - 1}
           onClick={() => changePage(current+1)}><ChevronRight aria-hidden /></button>

@@ -1,6 +1,6 @@
 import { createServer, type ServerResponse } from 'node:http'
 import { once } from 'node:events'
-import { openPane, openSettings } from './nav'
+import { pick, openPane, openSettings } from './nav'
 import { expect, test } from '@playwright/test'
 
 for (const en of [false, true]) test('model order and recovery ' + (en ? 'en' : 'zh'), async ({ page }) => {
@@ -32,13 +32,13 @@ for (const en of [false, true]) test('model order and recovery ' + (en ? 'en' : 
   })
   await page.goto('/')
   await openSettings(page)
-  if (en) await page.getByLabel('界面语言').selectOption('en-US')
+  if (en) await pick(page.getByLabel('界面语言'), 'en-US')
   await button(t('模型与检索', 'Models and retrieval')).click()
   await page.getByLabel(t('服务地址', 'Provider URL')).fill('https://first.example/v1')
   await page.getByLabel(t('主模型', 'Main model')).fill('study')
   await page.getByLabel(t('任务模型', 'Task model')).fill('quick')
   const policy = page.getByLabel(t('推理耗尽额度时', 'When reasoning uses all output tokens'))
-  await policy.selectOption('increase_output_budget', { timeout: 3000 })
+  await pick(policy, 'increase_output_budget')
   for (const model of ['second', 'third']) {
     await button(t('添加备用模型', 'Add backup model')).click()
     await page.locator('input[name="backupURL"]').last().fill('https://' + model + '.example/v1')
@@ -253,7 +253,7 @@ for (const en of [false, true]) test('clarification, queue and turn navigation '
     const addr = server.address() as import('node:net').AddressInfo
     await page.goto('/')
     await openSettings(page)
-    if (en) await page.getByLabel('界面语言').selectOption('en-US')
+    if (en) await pick(page.getByLabel('界面语言'), 'en-US')
     const button = (name:string) => page.getByRole('button',{name,exact:true}).first()
     await button(t('模型与检索','Models and retrieval')).click()
     await page.getByLabel(t('服务地址','Provider URL')).fill('http://127.0.0.1:' + addr.port + '/v1')

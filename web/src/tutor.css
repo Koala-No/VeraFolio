@@ -37,7 +37,7 @@
   border: none;
   padding-inline: 4px;
 }
-.tutor-compose select {
+.tutor-compose .vf-combobox {
   padding-inline: 6px;
   border-radius: var(--radius-ctrl);
   background: var(--bg-surface);
@@ -45,7 +45,7 @@
   font-weight: 430;
   cursor: pointer;
 }
-.tutor-compose select:hover { background: var(--bg-hover); }
+.tutor-compose .vf-combobox:hover { background: var(--bg-hover); }
 .tutor-compose button { padding-inline: 8px; font-size: 13.5px; }
 .tutor-compose button[type=submit] { margin-inline-start: auto; background: var(--selected); }
 .tutor-preview { padding: 16px; border-radius: var(--radius-card); background: var(--bg-sidebar); }
@@ -63,7 +63,7 @@
 .tutor-compose .vf-model-picker { max-width: 100%; flex: 1 1 140px; }
 .tutor-compose .vf-mode-picker, .tutor-compose .vf-model-picker { display: flex; align-items: center; }
 .tutor-compose :is(.vf-model-picker, .vf-mode-picker) > svg { display: none; }
-.tutor-compose .vf-model-picker select { width: 100%; text-overflow: ellipsis; }
+.tutor-compose .vf-model-picker .vf-combobox { width: 100%; text-overflow: ellipsis; }
 .tutor-compose button svg { width: 16px; height: 16px; }
 .tutor .vf-question { white-space: pre-wrap; margin-bottom: 12px; }
 .tutor .vf-answer { margin-top: 8px; }

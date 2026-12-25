@@ -69,7 +69,6 @@ export function offlineTrace(source: string, input: number[], t: Translate = (_,
     line++
     const code = raw.split('#', 1)[0].trim()
     if (!code) continue
-    if (frames.length === 128) fail('最多执行 128 步', 'Limit of 128 steps exceeded')
     if (/^\s/.test(raw)) fail('请取消行首缩进', 'Unexpected indentation')
     const tokens = Array.from(code.matchAll(/[a-zA-Z_]\w*|\d+|\S/g), m => m[0])
     if (tokens.length > 256) fail('每行最多 256 个词法单元', 'Use at most 256 tokens per line')
@@ -155,38 +154,41 @@ export function offlineTrace(source: string, input: number[], t: Translate = (_,
       return result
     }
 
-    const printing = tokens[0] === 'print' && tokens[1] === '('
-    if (printing) {
-      pos = 2
-      const values: string[] = []
-      while (!take(')')) {
-        const value = expression()
-        values.push(Array.isArray(value) ? '[' + value.join(', ') + ']'
-          : value === null ? 'None' : typeof value === 'number' ? String(value) : value.id)
-        if (take(')')) break
-        expect(',')
+    while (pos < tokens.length) {
+      if (frames.length === 128) fail('最多执行 128 步', 'Limit of 128 steps exceeded')
+      const printing = tokens[pos] === 'print' && tokens[pos + 1] === '('
+      if (printing) {
+        pos += 2
+        const values: string[] = []
+        while (!take(')')) {
+          const value = expression()
+          values.push(Array.isArray(value) ? '[' + value.join(', ') + ']'
+            : value === null ? 'None' : typeof value === 'number' ? String(value) : value.id)
+          if (take(')')) break
+          expect(',')
+        }
+        stdout += values.join(' ') + '\n'
+        if (stdout.length > 4096) fail('输出最多 4096 个字符', 'Limit of 4096 output characters')
+      } else {
+        const ref = reference()
+        const target = take('[') ? slot(ref) : null
+        expect('=')
+        const result = expression()
+        if (target) target.list[target.index] = integer(result)
+        else if (ref.fields !== stack && ref.name === 'value') ref.fields.set(ref.name, integer(result))
+        else ref.fields.set(ref.name, result)
       }
-      stdout += values.join(' ') + '\n'
-      if (stdout.length > 4096) fail('输出最多 4096 个字符', 'Limit of 4096 output characters')
-    } else {
-      const ref = reference()
-      const target = take('[') ? slot(ref) : null
-      expect('=')
-      const result = expression()
-      if (target) target.list[target.index] = integer(result)
-      else if (ref.fields !== stack && ref.name === 'value') ref.fields.set(ref.name, integer(result))
-      else ref.fields.set(ref.name, result)
-    }
-    if (pos !== tokens.length) fail('不支持此表达式', 'Unsupported expression')
+      if (pos !== tokens.length && !take(';')) fail('不支持此表达式', 'Unsupported expression')
 
-    const frame = snapshot(stack, frames.length + 1, line)
-    if (printing) frame.event = 'io'
-    if (stdout) frame.stdout = stdout
-    if (Object.keys(frame.stack_vars).length > 64) fail('最多 64 个变量', 'Limit of 64 variables exceeded')
-    if (Object.keys(frame.array_slots).length > 32) fail('最多 32 个数组', 'Limit of 32 lists exceeded')
-    if (Object.values(frame.heap_nodes).some(label => label.length > 200))
-      fail('节点标签最多 200 个字符', 'Node labels may contain at most 200 characters')
-    frames.push(frame)
+      const frame = snapshot(stack, frames.length + 1, line)
+      if (printing) frame.event = 'io'
+      if (stdout) frame.stdout = stdout
+      if (Object.keys(frame.stack_vars).length > 64) fail('最多 64 个变量', 'Limit of 64 variables exceeded')
+      if (Object.keys(frame.array_slots).length > 32) fail('最多 32 个数组', 'Limit of 32 lists exceeded')
+      if (Object.values(frame.heap_nodes).some(label => label.length > 200))
+        fail('节点标签最多 200 个字符', 'Node labels may contain at most 200 characters')
+      frames.push(frame)
+    }
   }
   if (!frames.length) fail('请输入赋值语句或 print 调用', 'Enter an assignment or print call')
   return frames

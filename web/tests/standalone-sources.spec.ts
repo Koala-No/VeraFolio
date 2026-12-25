@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import type { BatchResult, Workbench } from '../src/api'
 import type { StudyPlan } from '../src/planning'
 import type { Archive } from '../src/syncVault'
-import { openPane, openSettings } from './nav'
+import { pick, openPane, openSettings } from './nav'
 
 const vault = (page:Page) => <T>(suffix:string,method='GET',body?:object)=>page.evaluate(async args=>{
   const {localRequest}=await import('../src/localVault.ts')
@@ -102,8 +102,8 @@ test('folder refresh reconciles offline questions by page including temporarily 
   await expect(copy(path+'/pages/1')).rejects.toThrow(/排除/)
   await expect(copy(path+'/pages/2')).rejects.toThrow(/排除/)
   await openSettings(peer)
-  await peer.getByLabel('模型输出语言').selectOption('en-US')
-  await peer.getByLabel('界面语言').selectOption('en-US')
+  await pick(peer.getByLabel('模型输出语言'), 'en-US')
+  await pick(peer.getByLabel('界面语言'), 'en-US')
   await peer.keyboard.press('Escape')
   const restored = await Promise.all([run,copy].map(async device=>{
     await device(path,'PATCH',{excluded_pages:[]})
@@ -180,7 +180,7 @@ test('linked documentation sync requires consent and persists content by source'
   await expect(page.getByText('已关联 1 份资料')).toBeVisible()
   await expect(page.getByRole('button',{name:/guide\/index\.html/})).toHaveCount(0)
   await openSettings(page)
-  await page.getByLabel('界面语言').selectOption('en-US')
+  await pick(page.getByLabel('界面语言'), 'en-US')
   await page.getByRole('button',{name:'Close settings'}).click()
   await openPane(page,'Sources')
   const count = page.getByText('Linked documents · 1')

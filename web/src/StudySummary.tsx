@@ -1,6 +1,6 @@
 import { fieldRadius } from './fieldRadius'
 import { AnswerMarkdown } from './AnswerMarkdown'
-import { ArrowLeft, List, MessagesSquare, PencilLine } from 'lucide-react'
+import { ArrowLeft, List, MessagesSquare } from 'lucide-react'
 import { Activity, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { request, type Workbench } from './api'
@@ -45,11 +45,11 @@ export function Summary({ space, active, close }: { space: Workbench; active: bo
     excerpt: t('原文摘录', 'Excerpt'), widget: t('图示', 'Diagram'),
   }
   const title = t('资料信息汇总', 'Study summary')
-  const back = t('收起汇总', 'Close summary')
+  const back = t('返回学习工具', 'Back to tools')
   const edit = t('编辑大纲', 'Edit outline')
   return <section className="study-task" hidden={!active} aria-label={title} id="study-summary" tabIndex={-1}>
     <header>
-      <button aria-label={back} title={back} onClick={close}><ArrowLeft aria-hidden /></button>
+      <button aria-label={back} title={back} onClick={close}><ArrowLeft aria-hidden />{back}</button>
       <h1>{title}</h1>
       {!!data?.sections.length && !editing && !error && <>
         <button aria-label={edit} title={edit} onClick={() => setEditing(true)}><List aria-hidden /><span>{edit}</span></button>
@@ -171,7 +171,7 @@ function NoteCompanion({ path, anchor, note, saving, accept }: {
     {(open || proposal) && <fieldset className="grid min-w-0 gap-2" disabled={saving || change.isPending}>
       {proposal && (same ? <p role="status">{t('建议与本段相同。','No changes suggested.')}</p> :
         <section aria-label={t('待确认修改','Pending revision')} className="vf-diff">
-          <strong><PencilLine aria-hidden />{t('待确认修改','Pending revision')}</strong>
+          <strong>{t('待确认修改','Pending revision')}</strong>
           <NoteInlineReviews before={before} after={proposal} />
           <div className="flex flex-wrap gap-2">
             <button className="primary" onClick={()=>accept({

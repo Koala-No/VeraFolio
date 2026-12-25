@@ -1,3 +1,4 @@
+import { Combobox } from './Popover'
 import { Cloud } from 'lucide-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Fragment, useRef, useState } from 'react'
@@ -66,9 +67,8 @@ function StorageFields({saved}: {saved:Awaited<ReturnType<typeof readTarget>> | 
   }
   return <div className="om-preferences">
     <label>{t('存储类型','Storage type')}
-      <select value={s3 ? 'S3' : 'WebDAV'} onChange={e => choose(e.target.value === 'S3' ? 'S3' : 'WebDAV')}>
-        <option>WebDAV</option><option value="S3">S3 / Cloudflare R2</option>
-      </select>
+      <Combobox value={s3 ? 'S3' : 'WebDAV'} onChange={value => choose(value === 'S3' ? 'S3' : 'WebDAV')}
+        options={[{value:'WebDAV',label:'WebDAV'},{value:'S3',label:'S3 / Cloudflare R2'}]} />
     </label>
     <div className="flex gap-1 flex-wrap self-end" role="group" aria-label={t('存储服务','Storage provider')}>
       {choices.map(([id,label]) => <button type="button" key={id} aria-pressed={id === preset}

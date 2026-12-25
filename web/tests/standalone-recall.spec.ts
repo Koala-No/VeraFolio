@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import type { BatchResult, Space, Workbench } from '../src/api'
 import type { StudySummary } from '../src/study'
-import { chooseStudyMode, openPane, openSettings, openStudyActions } from './nav'
+import { pick, chooseStudyMode, openPane, openSettings, openStudyActions } from './nav'
 
 async function notes(page: Page, text: string) {
   await page.goto('/')
@@ -24,7 +24,7 @@ async function notes(page: Page, text: string) {
 
 async function english(page: Page) {
   await openSettings(page)
-  await page.getByLabel('界面语言').selectOption('en-US')
+  await pick(page.getByLabel('界面语言'), 'en-US')
   await page.keyboard.press('Escape')
   await openPane(page, 'Study')
 }
@@ -176,7 +176,7 @@ test('source practice leaves diagram-only pages readable and asks for a complete
   await expect(article.locator('iframe[title="Interactive HTML"]')).toBeVisible()
   await article.getByRole('button', { name: '返回本章' }).click()
   await openPane(page, '资料与目录')
-  await materials.getByLabel('阅读起点').selectOption('2')
+  await pick(materials.getByLabel('阅读起点'), '2')
   await start.click()
   await expect(article).toContainText('Record the last ____')
   await expect(article).not.toContainText('backup date')

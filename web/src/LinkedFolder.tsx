@@ -37,7 +37,7 @@ export function LinkedFolder({ space, documents, enqueue, refresh }: {
   const plan = scan.data
   return <fieldset className="linked-folder" disabled={status.isPending || scan.isPending || apply.isPending}>
     {status.data ? <>
-      <p><FolderOpen aria-hidden />{status.data}</p>
+      <p>{status.data}</p>
       <div className="folder-actions">
         <button onClick={() => scan.mutate('refresh')}><RefreshCw aria-hidden />{t('刷新目录', 'Refresh folder')}</button>
         <button onClick={() => scan.mutate('forget')}><Unlink aria-hidden />{t('取消关联并保留资料', 'Unlink and keep sources')}</button>

@@ -1,28 +1,4 @@
-.om-topbar-row:has(.om-scope-panel) {
-  display: grid;
-  grid-template-columns: max-content 1fr;
-  grid-template-rows: var(--topbar-height) auto;
-  height: auto;
-}
-.om-scope-panel {
-  grid-column: 1 / -1;
-  grid-row: 2;
-  margin: 0 4px 8px;
-  max-width: 400px;
-  max-height: min(460px, 48dvh);
-  padding: 12px;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-card);
-  background: var(--bg-surface);
-  color: var(--ink-primary);
-  box-shadow: var(--card-shadow);
-  overscroll-behavior: contain;
-  overflow-y: auto;
-}
-.om-study-actions .om-scope-panel {
-  grid-row: 3;
-  margin: 4px 0;
-}
+.vf-popover.om-scope-panel { width: 440px; }
 .om-scope-panel nav {
   display: grid;
   gap: 6px;

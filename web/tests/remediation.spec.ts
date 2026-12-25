@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { chooseStudyMode, expectSampleScope, openDataManagement, openPane, openRightTab, openScope, openSprint, openStudyActions } from './nav'
+import { pick, chooseStudyMode, expectSampleScope, openDataManagement, openPane, openRightTab, openScope, openSprint, openStudyActions } from './nav'
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 
@@ -352,7 +352,7 @@ test('low-burden view takes one chosen topic and returns to the same reading ste
   const preview = page.getByRole('region', { name: '冲刺预览' })
   await expect(preview).toContainText('只练一张卡')
   await preview.getByText('调整顺序和用时').click()
-  await preview.getByLabel('指定考点').selectOption({ label: '共享栈' })
+  await pick(preview.getByLabel('指定考点'), { label: '共享栈' })
   await preview.getByLabel('共享栈用时').fill('6')
   await button(page, '更新预览').click()
   await expect(preview).toContainText('共享栈 · 6 分钟')
@@ -409,7 +409,7 @@ test('disputing a scored variant updates the visible first retest while preservi
   await expect(practice.getByRole('button', { name: '提出异议' })).toBeVisible()
   await practice.getByRole('button', { name: '提出异议' }).click()
   await expect(practice).toContainText('异议处理中')
-  await practice.getByLabel('更正答案').selectOption('A')
+  await pick(practice.getByLabel('更正答案'), 'A')
   await button(page, '确认更正').click()
   await expect(practice).toContainText('交卷时判为答错')
   await expect(practice).toContainText('复测通过')
@@ -458,7 +458,7 @@ test('custom scope keeps the user’s units and chapter names after a reload', a
     await request.post('/api/spaces', { data: { subject: '数学一', chapter: '导数' } })
   ).json()
   try {
-    await page.goto('/?space=' + id)
+    await page.goto('/space/' + id)
     await openScope(page)
     await expect(page.getByText('调整学习范围')).toBeVisible()
     await page.getByText('调整学习范围').click()
@@ -488,7 +488,7 @@ test('long document names fit the sprint preview and time controls', async ({ pa
   const name = 'W'.repeat(80)
   try {
     await request.post(url + '/documents', { data: { name, text: '导数\n变化率\n\n单调性\n\n极值' } })
-    await page.goto('/?space=' + id)
+    await page.goto('/space/' + id)
     await openSprint(page)
     await button(page, '还剩 10 分钟').click()
     const preview = page.getByRole('region', { name: '冲刺预览' })
@@ -499,8 +499,8 @@ test('long document names fit the sprint preview and time controls', async ({ pa
       for (const expanded of [false, true]) {
         if (expanded) await toggle.click()
         const sizes = await preview.evaluate((plan) => {
-          const bar = plan.closest('.om-inline-bar')!
-          return [bar, plan, ...plan.querySelectorAll('form, select, label, input')].map((el) => {
+          const bar = plan.closest('.vf-sprint-menu')!
+          return [bar, plan, ...plan.querySelectorAll('form, [role=combobox], label, input:not([type=hidden])')].map((el) => {
             const { left, right } = el.getBoundingClientRect()
             return { element: el.tagName, left, right, width: el.clientWidth, scroll: el.scrollWidth }
           })
@@ -522,7 +522,7 @@ test('personal notes sprint stays inside this subject with a citation and no inv
     await request.post('/api/spaces', { data: { subject: '数学一', chapter: '导数' } })
   ).json()
   try {
-    await page.goto('/?space=' + id)
+    await page.goto('/space/' + id)
     await openPane(page, '资料与目录')
     const materials = page.getByRole('region', { name: '学习资料' })
     await materials.getByRole('button', { name: '导入资料' }).click()
@@ -673,7 +673,7 @@ test('editing excluded pages invalidates the old preview before starting a sprin
         data: { name: '语法笔记', text: '时态\n现在时\n\n过去时\n\n将来时' },
       })
     ).json()
-    await page.goto('/?space=' + id)
+    await page.goto('/space/' + id)
     const preview = page.getByRole('region', { name: '冲刺预览' })
     await openSprint(page)
     await button(page, '还剩 10 分钟').click()
@@ -709,7 +709,7 @@ test('a configured unit without readable sources remains uncovered in scope and 
     await request.post('/api/spaces/' + id + '/documents', {
       data: { name: '笔记', text: '时态\n一般过去时' },
     })
-    await page.goto('/?space=' + id)
+    await page.goto('/space/' + id)
     await openScope(page)
     const units = page.getByRole('list', { name: '学科覆盖范围' }).getByRole('listitem')
     await expect(units.filter({ hasText: '语法' })).toContainText('已覆盖')

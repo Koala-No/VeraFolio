@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { chooseStudyMode, openPane, openRightTab, openDataManagement, openStudyActions } from './nav'
+import { pick, chooseStudyMode, openPane, openRightTab, openDataManagement, openStudyActions } from './nav'
 
 async function expectNoQuizHints(page: Page) {
   await expect(page.getByText(/标准答案|解析|提示|6、7、0/)).toHaveText([
@@ -130,9 +130,9 @@ test('a late save reply from a previous visit cannot replace newer unsynced answ
     await input.fill('B,B?,C')
     await sent
     const switcher = page.getByLabel('切换学习空间')
-    await switcher.selectOption(id)
+    await pick(switcher, id)
     await expect(page.getByRole('banner')).toContainText('延迟保存')
-    await switcher.selectOption({ label: '408 · 栈与队列' })
+    await pick(switcher, { label: '408 · 栈与队列' })
     await expect(input).toHaveValue('B,B?,C')
     await page.route('**/draft', (route) => route.abort('internetdisconnected'))
     await input.fill('C,D,?,跳,A')
@@ -161,7 +161,7 @@ for (const explicit of [true, false]) {
     request,
   }) => {
     const [sample] = await (await request.get('/api/spaces')).json()
-    await page.goto(explicit ? '/?space=' + sample.id : '/')
+    await page.goto(explicit ? '/space/' + sample.id : '/')
     await chooseStudyMode(page, '直接测')
     const input = page.getByRole('textbox', { name: '批量作答' })
     await input.fill('A,B?,C')
@@ -198,15 +198,15 @@ test('switching spaces restores the last saved selections including revisions fr
   await page.getByLabel('当前章节').fill('草稿隔离')
   await page.getByRole('button', { name: '创建并进入' }).click()
   await expect(page.getByRole('banner')).toContainText('草稿隔离')
-  const other = new URL(page.url()).searchParams.get('space')
+  const other = new URL(page.url()).pathname.split('/')[2]
   try {
     await expect(input).toHaveCount(0)
-    await page.getByLabel('切换学习空间').selectOption({ label: '408 · 栈与队列' })
+    await pick(page.getByLabel('切换学习空间'), { label: '408 · 栈与队列' })
     await expect(input).toHaveValue('A,B?,C')
     await expect(page.locator('input[type=radio]:checked')).toHaveCount(3)
     await expect(page.getByRole('status')).toContainText('已保存')
     const sample = page.url()
-    await page.getByLabel('切换学习空间').selectOption(other!)
+    await pick(page.getByLabel('切换学习空间'), other!)
     await expect(page.getByRole('banner')).toContainText('草稿隔离')
     const device = await browser.newPage({ viewport: page.viewportSize()! })
     try {
@@ -216,7 +216,7 @@ test('switching spaces restores the last saved selections including revisions fr
     } finally {
       await device.close()
     }
-    await page.getByLabel('切换学习空间').selectOption({ label: '408 · 栈与队列' })
+    await pick(page.getByLabel('切换学习空间'), { label: '408 · 栈与队列' })
     await expect(input).toHaveValue('D,?,A')
     await expect(page.getByRole('status')).toContainText('已保存')
     await page.route('**/api/**', (route) => route.abort('internetdisconnected'))

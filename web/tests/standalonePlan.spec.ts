@@ -1,4 +1,4 @@
-import { openStudyTool, openSettings } from './nav'
+import { pick, openStudyTool, openSettings } from './nav'
 import { readFile } from 'node:fs/promises'
 import { test, expect, type Page } from '@playwright/test'
 import type { StudyPlan } from '../src/planning'
@@ -287,7 +287,7 @@ test('switching to flashcards keeps only unfinished reviews due', async ({page})
     await openStudyTool(page, '生成闪卡')
     await expect(page.getByRole('region',{name:'记忆卡组'})).toBeVisible()
     await expect(plan).toBeHidden()
-    await page.getByRole('button',{name:'收起卡组'}).click()
+    await page.getByRole('button',{name:'返回学习工具'}).click()
   }
   await start.click()
   await expect(plan).toContainText('空栈')
@@ -326,10 +326,10 @@ test('mistakes stay active after a correct retry until explicitly conquered', as
   await plan.getByLabel('新分类').fill('数据结构')
   await button('添加分类').click()
   const stack = plan.getByRole('listitem').filter({hasText:'空栈'})
-  await stack.getByRole('combobox').selectOption({label:'数据结构'})
-  await plan.getByLabel('筛选分类').selectOption({label:'未分类'})
+  await pick(stack.getByRole('combobox'), {label:'数据结构'})
+  await pick(plan.getByLabel('筛选分类'), {label:'未分类'})
   await expect(stack).toHaveCount(0)
-  await plan.getByLabel('筛选分类').selectOption({label:'数据结构'})
+  await pick(plan.getByLabel('筛选分类'), {label:'数据结构'})
   await stack.getByText('复习记录',{exact:false}).click()
   await expect(stack).toContainText('记得')
   await button('标为已攻克').click()
@@ -361,9 +361,9 @@ test('automatic retry translates a correction but preserves identical source tex
   const item = {batch_token:draft!.batch_token,question_id:questions[0].id}
   await run(base,'PATCH',{...item,disputed:true})
   await run(base,'PATCH',{...item,disputed:false,corrected_answer:opposite(feedback[0]!.answer)})
-  await page.goto('/?space='+id)
+  await page.goto('/space/'+id)
   await openSettings(page)
-  await page.getByLabel('界面语言').selectOption('en-US')
+  await pick(page.getByLabel('界面语言'), 'en-US')
   await page.keyboard.press('Escape')
   const plan = await openPlan(page,true)
   for (const [i,expected] of ['Regraded with your corrected answer key. Check it against the source.',notice].entries()) {
@@ -384,9 +384,9 @@ test('manual retry translates the system notice while keeping the entered questi
   await run(base+'/questions','POST',{document_id:doc.id,page:1,topic:'Color',prompt:'天空是蓝色的吗？',options:['√','×'],answer:'√',confirm:true})
   const {draft} = await run<{draft:object}>(base,'PATCH',{study_mode:'direct_test'})
   await run(base+'/submissions','POST',{...draft,sheet:'?,×',confirm_submission:true})
-  await page.goto('/?space='+id)
+  await page.goto('/space/'+id)
   await openSettings(page)
-  await page.getByLabel('界面语言').selectOption('en-US')
+  await pick(page.getByLabel('界面语言'), 'en-US')
   await page.keyboard.press('Escape')
   const plan = await openPlan(page,true)
   await plan.getByRole('button',{name:'Retry',exact:true}).click()
@@ -402,7 +402,7 @@ for (const en of [false,true]) test('board supports keyboard moves and restore '
   if (en) {
     await page.emulateMedia({colorScheme:'dark'})
     await openSettings(page)
-    await page.getByLabel('界面语言').selectOption('en-US')
+    await pick(page.getByLabel('界面语言'), 'en-US')
     await page.keyboard.press('Escape')
   }
   const plan = await openPlan(page,en)

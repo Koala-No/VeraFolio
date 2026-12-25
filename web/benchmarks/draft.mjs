@@ -1,9 +1,13 @@
 import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
+import { createInterface } from 'node:readline'
+import { setTimeout as delay } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 import { chromium } from '@playwright/test'
 import { createServer } from 'vite'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
+const memory = process.argv.includes('--memory')
 const transformed = new Set()
 const server = await createServer({
   root, logLevel: 'error', cacheDir: 'node_modules/.vite-draft-benchmark',
@@ -41,13 +45,15 @@ async function measure(browser, pages) {
   const passage = '观测员沿河道布置多个水位测点，每天在相同时间记录读数。整理记录时按日期逐行排列，再比对上下游水位的变化。'
   const text = Array.from({ length: pages }, (_, i) => String(i + 1).padStart(4, '0') + ' ' + passage.repeat(4))
   const anchor = '观测小组每天早晨七点记录水位。'
-  const state = await page.evaluate(async ({ text, anchor }) => {
+  const state = await page.evaluate(async ({ text, anchor, memory }) => {
     const { localRequest: request } = await import('/src/localVault.ts')
     const chapter = '观测'
     const { id } = await request('', 'POST', { subject: '地理', chapter })
     const path = '/' + id
     const doc = await request(path + '/documents', 'POST', { name: '水位.txt', text: anchor })
+    const startImport = performance.now()
     const other = await request(path + '/documents', 'POST', { name: '测点.txt', text: text.join('\n\n') })
+    const importMs = performance.now() - startImport
     if (other.page_count !== text.length) throw new Error('Unexpected background document length')
     const prompt = '观测小组在早晨七点记录水位吗？'
     await request(path + '/questions', 'POST', { document_id: doc.id, page: 1, topic: chapter, prompt,
@@ -60,7 +66,7 @@ async function measure(browser, pages) {
     const full = [], narrow = []
     let draft = quiz.draft
     for (let pair = -4; pair < 40; pair++) {
-      for (const samples of pair % 2 ? [narrow, full] : [full, narrow]) {
+      for (const samples of memory ? [narrow] : pair % 2 ? [narrow, full] : [full, narrow]) {
         globalThis.draftProjection = samples === full ? undefined : 'draft'
         const change = { ...draft, sheet: draft.sheet === '√' ? '×' : '√' }
         const start = performance.now()
@@ -72,8 +78,8 @@ async function measure(browser, pages) {
         draft = saved
       }
     }
-    return { path, draft, full, narrow }
-  }, { text, anchor })
+    return { path, draft, full, narrow, importMs }
+  }, { text, anchor, memory })
   assert.equal(transformed.size, 2, 'Expected both benchmark transformations')
   await page.close()
   const reopened = await context.newPage()
@@ -89,8 +95,45 @@ async function measure(browser, pages) {
   assert.equal(restored.count, 1)
   assert.deepEqual(restored.bodies, [anchor, ...text])
   await context.close()
-  return { pages, chars: text[0].length, full: percentiles(state.full), narrow: percentiles(state.narrow),
+  return { pages, chars: text[0].length, importMs: state.importMs,
+    full: memory ? undefined : percentiles(state.full), narrow: percentiles(state.narrow),
     revision: restored.draft.revision, verifiedPages: restored.bodies.length }
+}
+
+// Sample only the disposable Chrome instance, including new workers and renderers after reload.
+async function memoryRun(browser) {
+  assert.equal(process.platform, 'win32', 'The memory sampler uses PowerShell on Windows')
+  const session = await browser.newBrowserCDPSession()
+  const sampler = spawn('pwsh', ['-NoProfile', '-NonInteractive', '-Command', `
+    while ($null -ne ($ids = [Console]::ReadLine())) {
+      $processes = Get-Process -Id ([int[]]$ids.Split(',')) -ErrorAction SilentlyContinue
+      if (!$processes) { throw 'Browser already closed' }
+      [Console]::WriteLine(($processes | Measure-Object PrivateMemorySize64 -Sum).Sum)
+    }`], { windowsHide: true, stdio: ['pipe', 'pipe', 'inherit'] })
+  const readings = createInterface({input:sampler.stdout})[Symbol.asyncIterator]()
+  async function sample() {
+    const { processInfo } = await session.send('SystemInfo.getProcessInfo')
+    sampler.stdin.write([...new Set(processInfo.map(p => p.id))].join(',') + '\n')
+    const bytes = Number((await readings.next()).value)
+    assert(bytes > 0, 'Missing browser memory sample')
+    return bytes / 1024 ** 2
+  }
+  try {
+    const baseline = await sample()
+    let finished = false
+    const workload = measure(browser, 1000).finally(() => { finished = true })
+    const samples = []
+    const [result] = await Promise.all([workload, (async () => {
+      while (!finished) {
+        samples.push(await sample())
+        await delay(100)
+      }
+    })()])
+    console.log(result, { samples: samples.length, baselineMiB: baseline, peakMiB: Math.max(...samples) })
+  } finally {
+    sampler.stdin.end()
+    await session.detach()
+  }
 }
 
 await server.listen()
@@ -98,7 +141,8 @@ try {
   const browser = await chromium.launch({ channel: process.env.PLAYWRIGHT_CHANNEL })
   try {
     console.log(process.platform, process.arch, process.version, browser.version(), 'ms')
-    for (const pages of [100, 1000]) console.log(await measure(browser, pages))
+    if (memory) await memoryRun(browser)
+    else for (const pages of [100, 1000]) console.log(await measure(browser, pages))
   } finally {
     await browser.close()
   }

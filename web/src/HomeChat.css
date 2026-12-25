@@ -26,41 +26,24 @@
   color: var(--ink-primary);
 }
 .vf-compose[data-compact=true] textarea { min-height: 45px; }
-.vf-compose-actions, .vf-modes, .vf-tray, .vf-tray label { display: flex; align-items: center; gap: 5px; }
+.vf-compose-actions { display: flex; align-items: center; gap: 5px; }
 .vf-compose button { padding: 0 6px; color: inherit; font-weight: 400; }
 .vf-compose svg, .vf-complete svg { width: 16px; height: 16px; stroke-width: 1.7; }
-.vf-compose-actions .vf-search-toggle { margin-right: auto; gap: 5px; font-size: 13px; }
+
 .vf-compose button[aria-pressed=true] { background: var(--accent-soft); color: var(--accent); }
 .vf-compose .vf-submit { border-radius: 50%; color: var(--bg-surface); background: var(--ink-primary); }
 .vf-compose .vf-submit svg { stroke-width: 2.4; }
 .vf-compose .vf-submit:disabled { opacity: 1; border: 1px solid var(--border); background: transparent; color: var(--ink-muted); }
 .vf-compose .vf-submit:hover:not(:disabled) { background: var(--ink-muted); }
-.vf-tray {
-  gap: 6px;
-  margin-top: calc(-1 * var(--radius-card));
-  padding: calc(var(--radius-card) + 6px) 10px 6px;
-  border-radius: var(--radius-card);
-  background: color-mix(in srgb, var(--bg-sidebar) 75%, var(--bg-surface));
-  box-shadow: inset 0 0 0 1px var(--card-edge);
-  font-size: 12.5px;
-}
-.vf-tray label { padding: 0 5px; border-radius: var(--radius-ctrl); }
-.vf-tray label:hover { background: var(--bg-hover); }
-.vf-tray svg { width: 14px; height: 14px; }
-.vf-tray .vf-model-picker { margin-left: auto; max-width: 48%; }
-.vf-tray .vf-model-picker select { flex: 1; }
-.vf-tray select {
-  appearance: none;
-  field-sizing: content;
-  background: transparent;
-  border: 0;
-  border-radius: var(--radius-ctrl);
-  padding: 0 16px 0 0;
-  cursor: pointer;
-}
-.vf-tray select + svg { pointer-events: none; margin-left: -19px; width: 12px; opacity: .65; }
-.vf-modes { justify-content: center; gap: 12px; padding-top: 16px; }
-.vf-modes button { padding-inline: 14px; }
+.vf-compose-actions { padding-top: 8px; gap: 8px; color: var(--ink-primary); }
+.vf-compose-actions > button { min-height: 44px; padding-inline: 12px; }
+.vf-compose-actions > button:has(> svg:only-child) { flex: none; width: 44px; min-width: 44px; padding: 0; }
+.vf-compose-actions > .vf-mode-picker { flex: none; }
+.vf-compose-actions > .vf-model-picker { min-width: 0; max-width: 42%; margin-right: auto; overflow: hidden; }
+.vf-compose .vf-model-picker:not(.vf-combobox) { font-size: 13px; }
+.vf-compose-menu.vf-popover:popover-open { display: grid; width: 284px; gap: 4px; }
+.vf-compose-menu > button { justify-content: flex-start; box-shadow: none; background: transparent; }
+.vf-compose-menu label { border-block: 1px solid var(--border); padding: 8px; display: flex; align-items: center; justify-content: space-between; }
 .vf-messages { padding: 24px 0; overflow-wrap: anywhere; }
 .vf-question, .vf-review li { white-space: pre-wrap; }
 .vf-question { width: fit-content; max-width: 85%; margin: 0 0 24px auto; padding: 10px 16px; background: var(--bg-hover); border-radius: var(--radius-card); font-size: 15px; }
@@ -77,12 +60,10 @@
 @media (max-width: 600px) {
   .vf-compose textarea { min-height: 70px; font-size: 16px; }
   .vf-compose-box { padding: 15px 12px 10px; }
-  .vf-tray { gap: 4px; padding-inline: 5px; justify-content: space-between; }
-  .vf-tray label { padding: 0 2px; }
-  .vf-tray label :is(svg:first-child,span) { display: none; }
-  .vf-tray .vf-model-picker { margin: 0; flex: 1; }
-  .vf-tray button { min-width: 44px; }
-  .vf-tray .vf-mode-picker { flex-shrink: 0; }
-  .vf-modes { gap: 6px; }
-  .vf-modes button { flex: 1; flex-direction: column; padding: 6px 2px; font-size: 12px; }
+  .vf-compose-actions { gap: 5px; }
+  .vf-compose-actions > button { font-size: 13px; padding-inline: 9px; }
+  .vf-compose-actions > .vf-model-picker { flex: 1; max-width: none; }
+  .vf-compose-actions .vf-combobox[role=combobox] { padding-inline: 8px; gap: 4px; }
+  .vf-compose-actions .vf-model-picker > span { white-space: normal; overflow-wrap: anywhere; line-height: 1.25; }
+  .vf-compose-actions > .vf-model-picker:not(.vf-combobox) { line-height: 1.1; }
 }

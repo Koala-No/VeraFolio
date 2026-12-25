@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { openPane, openSettings } from './nav'
+import { pick, openPane, openSettings } from './nav'
 
 test.use({ hasTouch: true, timezoneId: 'Asia/Shanghai' })
 
@@ -29,7 +29,7 @@ for (const en of [false, true]) test('public document to offline review and plan
     await button('外观').tap()
     await button('深色').tap()
     await button('通用').tap()
-    await page.getByLabel('界面语言').selectOption('en-US')
+    await pick(page.getByLabel('界面语言'), 'en-US')
     await button('Close settings').tap()
   }
   const create = button(en ? 'New space' : '新建空间')
@@ -112,11 +112,11 @@ for (const en of [false, true]) test('public document to offline review and plan
 
   await article.getByText(en ? 'Add a question from this page' : '从本页录入试题').tap()
   const form = article.getByRole('form', { name: en ? 'Add a question' : '录入试题' })
-  await form.getByLabel(en ? 'Question type' : '题型').selectOption('judge')
+  await pick(form.getByLabel(en ? 'Question type' : '题型'), 'judge')
   const prompt = en ? 'The desktop and Android apps use Tauri v2.' : '每段最多可以显示 8 个图示。'
   const question = form.getByLabel(en ? 'Question' : '题干', { exact: true })
   await question.fill(prompt)
-  await form.getByLabel(en ? 'Answer key' : '标准答案').selectOption('√')
+  await pick(form.getByLabel(en ? 'Answer key' : '标准答案'), '√')
   await form.getByRole('checkbox').check()
   await button(en ? 'Save question' : '确认录入').tap()
   await expect(question).toHaveValue('')

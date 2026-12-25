@@ -1,3 +1,4 @@
+import { pick } from './nav'
 import {test,expect} from '@playwright/test'
 import {openPane,openSettings} from './nav'
 
@@ -28,10 +29,10 @@ for (const en of [false,true]) test('arXiv gets one approved keyword, abstracts 
     await run('/'+id+'/documents','POST',{name:'Private',text:'Secret local passage.'})
     return {id,archive:await run('/sync','GET')}
   })
-  await page.goto('/?space='+id)
+  await page.goto('/space/'+id)
   if (en) {
     await openSettings(page)
-    await page.getByLabel('界面语言').selectOption('en-US')
+    await pick(page.getByLabel('界面语言'), 'en-US')
     await page.getByRole('button',{name:'Close settings'}).click()
   }
   await openPane(page,en?'Insights':'解析与进度')

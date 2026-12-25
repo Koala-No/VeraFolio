@@ -4,84 +4,10 @@ import { questionIdentity } from './ledger'
 import type { Workspace } from './localVault'
 import { isQuestionFile, markdownBody } from './markdown'
 import { exercises } from './packs/exercises'
-import { digest, fingerprint, recallPassage, sourceSpans } from './study'
-
-const number = /(?<![a-zA-Z0-9_.])[-+]?\d+(?:,\d{3})*(?:\.\d+)?/
-
-function* quizLines(body: string) {
-  const other: string[] = []
-  for (const { role, text } of sourceSpans(body)) {
-    if (role !== 'text') continue
-    const line = text.replace(/[。！？!?.]+$/, '').trim()
-    if (!recallPassage(line)) continue
-    if (line.includes('=')) {
-      for (const prior of other) yield { line: prior, quantity: null }
-      other.length = 0
-      yield { line, quantity: null }
-      continue
-    }
-    const quantity = /[$`]|\\[\[(]/.test(line) ? null : number.exec(line)
-    if (quantity && /\p{L}/u.test(line)) yield { line, quantity }
-    else other.push(line)
-  }
-  for (const line of other) yield { line, quantity: null }
-}
-
-const opposites = [
-  ['增加','减少'], ['大于','小于'], ['高于','低于'], ['上升','下降'], ['最小','最大'], ['至少','至多'],
-  ['正比','反比'], ['相同','不同'], ['允许','禁止'], ['上限','下限'], ['输入','输出'],
-  ['first','last'], ['increase','decrease'], ['higher','lower'], ['minimum','maximum'],
-]
-
-// Keep the same claim when a passage moves to another page or a quiz is reordered.
-async function useDistractor(line: string) {
-  return parseInt((await digest(line)).slice(-1), 16) % 2 === 1
-}
-
-function recall(line: string, quantity: RegExpExecArray | null, distract: boolean, english: boolean) {
-  let blank: string, term: string, alternative: string | undefined
-  if (quantity) {
-    term = quantity[0]
-    const end = quantity.index + term.length
-    const clause = line.slice(end).split(/[，；;]|,(?!\d)/, 1)[0]
-    blank = line.slice(0, quantity.index) + '____' + clause
-    const rest = line.slice(end + clause.length)
-    alternative = Array.from(rest.matchAll(new RegExp(number, 'g')), m => m[0]).find(n => n !== term)
-    if (!alternative) alternative = term.replace(/\d(?=\D*$)/, d => String((Number(d)+1)%10))
-  } else {
-    const pair = opposites.find(words => words.some(word => line.includes(word)))
-    if (pair) {
-      term = pair.find(word => line.includes(word))!
-      alternative = pair.find(word => word !== term)
-      blank = line.replace(term, '____')
-    } else {
-      const phrase = /(?:是指|称为|等于|指向|表示|嵌入|是|为|公式|[：:，；/])\s*(\S.{1,47})$/u.exec(line)
-      term = phrase ? phrase[1] : recallPassage(line)!.last
-      blank = line.slice(0, -term.length) + '____'
-    }
-  }
-  const proposal = distract && alternative ? alternative : term
-  if (distract && !alternative) return {
-    prompt: english ? `Does filling “${blank}” with “${term}” contradict the source?`
-      : `「${blank}」填入「${term}」与原文不符吗？`, answer: '×',
-  }
-  const prompt = english ? `According to the source, does “${proposal}” fill the blank in “${blank}”?`
-    : `按原文，「${blank}」的空格应填「${proposal}」吗？`
-  return { prompt, answer: proposal === term ? '√' : '×' }
-}
+import { digest, fingerprint, sourceSpans } from './study'
 
 export async function practiceQuestions(citation: Citation, topic: string, pack: string): Promise<LocalQuestion[]> {
-  const version = await fingerprint(citation)
-  const applied = exercises(citation, pack, version)
-  if (applied.length) return applied
-  const excerpt = recallPassage(markdownBody(citation.page_text))
-  if (!excerpt) return []
-  const first = quizLines(excerpt.passage).next().value
-  if (!first) return []
-  const { prompt, answer } = recall(first.line, first.quantity, await useDistractor(first.line), false)
-  return [{ id: [citation.document_id, version, citation.page, 'recall'].join(':'), variant: false, topic,
-    prompt: topic + ' · ' + prompt, answer, options: ['√', '×'], verification_status: 'unverified',
-    citation: { ...citation, passage: excerpt.passage }, explanation: excerpt.passage }]
+  return exercises(citation, pack, await fingerprint(citation))
 }
 
 export function distinctQuestions(questions: LocalQuestion[], attempts: Workspace['attempts'] = []) {
@@ -120,23 +46,29 @@ export async function generateQuiz(space: Workspace, cards: Card[], scope: QuizS
     const citation = card.citation!
     const version = await fingerprint(citation)
     if (isQuestionFile(citation.page_text)) continue
-    for (const { line, quantity } of quizLines(markdownBody(citation.page_text))) {
+    for (const { role, text } of sourceSpans(markdownBody(citation.page_text))) {
+      if (role !== 'text') continue
+      const line = text.trim().replace(/[。.]$/, '')
       if (ids.length === count) return ids
       const topic = matches[ids.length % matches.length]
       const arithmetic = /^(\d{1,8}\s*[-+*]\s*\d{1,8})\s*=\s*(-?\d{1,16})$/.exec(line)
+      if (!arithmetic) continue
+      const [left, operator, right] = arithmetic[1].split(/\s*([-+*])\s*/)
+      const a = BigInt(left), b = BigInt(right)
+      const result = operator === '+' ? a + b : operator === '-' ? a - b : a * b
+      if (result !== BigInt(arithmetic[2])) continue
       const identity = [citation.document_id, citation.page, line]
-      const distract = !arithmetic && await useDistractor(line)
-      const key = await digest([arithmetic ? 'arithmetic' : 'recall-2-' + distract, ...identity, version, topic, scope.output_language])
+      const key = await digest(['arithmetic', ...identity, version, topic, scope.output_language])
       const id = 'generated-' + key
       if (ids.includes(id)) continue
       ids.push(id)
       if (space.questions.some(q => q.id === id)) continue
       // Preserve arithmetic option order even when the source revision changes.
-      const order = arithmetic ? await digest([...identity, topic, scope.output_language]) : key
+      const order = await digest([...identity, topic, scope.output_language])
       const seed = parseInt(order.slice(0, 2), 16)
-      const { prompt, answer } = arithmetic ? { prompt: arithmetic[1] + ' = ?', answer: 'ABCD'[seed % 4] }
-        : recall(line, quantity, distract, scope.output_language === 'en-US')
-      const options = arithmetic ? [0,1,2,3].map(i => String(BigInt(arithmetic[2]) + BigInt(i - seed % 4))) : ['√', '×']
+      const prompt = arithmetic[1] + ' = ?'
+      const answer = 'ABCD'[seed % 4]
+      const options = [0,1,2,3].map(i => String(result + BigInt(i - seed % 4)))
       space.questions.push({ id, topic, prompt, options, answer, verification_status: 'unverified',
         explanation: line, citation: { ...citation, passage: line } })
     }

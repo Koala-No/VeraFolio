@@ -1,4 +1,4 @@
-import { chooseStudyMode, openSettings, openSprint } from './nav'
+import { pick, chooseStudyMode, openSettings, openSprint } from './nav'
 import { expect, test } from '@playwright/test'
 
 for (const language of ['zh-CN', 'en-US']) {
@@ -8,7 +8,7 @@ for (const language of ['zh-CN', 'en-US']) {
       await page.goto('/')
       if (en) {
         await openSettings(page)
-        await page.getByLabel('界面语言').selectOption(language)
+        await pick(page.getByLabel('界面语言'), language)
         await page.keyboard.press('Escape')
       }
       await chooseStudyMode(page, en ? 'Quiz now' : '直接测')

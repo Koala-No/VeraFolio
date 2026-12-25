@@ -15,11 +15,11 @@ export function Generate({ space, active, close, pending, error, start }: {
   const topics = [...new Set(selected.flatMap(c => space.quiz_topics[c]))]
   const chosen = topics.filter(tag => !omitted.includes(tag))
   const title = t('按需组卷', 'Custom quiz')
-  const back = t('关闭组卷', 'Close custom quiz')
+  const back = t('返回学习工具', 'Back to tools')
   const available = error?.message.match(/^范围内只有 (\d+) 道题/)?.[1]
   return <section className="study-task" id="custom-quiz" hidden={!active} tabIndex={-1} aria-label={title}>
     <header>
-      <button aria-label={back} title={back} onClick={close}><ArrowLeft aria-hidden /></button>
+      <button aria-label={back} title={back} onClick={close}><ArrowLeft aria-hidden />{back}</button>
       <h1>{title}</h1>
     </header>
     <form className="quiz-scope" onSubmit={event => {

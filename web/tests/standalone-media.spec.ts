@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { openPane, openSettings } from './nav'
+import { pick, openPane, openSettings } from './nav'
 
 const captions = { name:'lesson.vtt', mimeType:'text/vtt', buffer:Buffer.from('WEBVTT\n\n' +
   Array.from({length:12}, (_,i) => '00:' + String(i).padStart(2,'0')+'.000 --> 00:' + String(i+1).padStart(2,'0')+
@@ -51,7 +51,7 @@ test('A local recording follows its transcript and keeps notes on reload', async
   await expect.poll(() => video.evaluate((v:HTMLVideoElement) => v.currentTime)).toBeCloseTo(8.2)
   await page.emulateMedia({colorScheme:'dark'})
   await openSettings(page)
-  await page.getByLabel('界面语言').selectOption('en-US')
+  await pick(page.getByLabel('界面语言'), 'en-US')
   await page.getByRole('button',{name:'Close settings'}).click()
   await openPane(page,'Study')
   await expect(page.getByLabel('Search transcript')).toBeVisible()
@@ -107,7 +107,7 @@ test('Transcript indexing sends only the approved caption text', async ({page}) 
     const { localRequest } = await import('../src/localVault.ts')
     return (await localRequest<{id:string}>('', 'POST', {subject:'Plants', chapter:'Lakes'})).id
   })
-  await page.goto('/?space=' + id)
+  await page.goto('/space/' + id)
   await openSettings(page)
   const settings = page.getByRole('region', {name:'个人设置'})
   await settings.getByText('模型与检索', {exact:true}).click()

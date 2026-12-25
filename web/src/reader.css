@@ -79,7 +79,10 @@
 .om-reading-title h1:has(.reader-location) { font: 600 clamp(17px, 4cqi, 24px)/1.35 var(--font-body); }
 .om-reading-title .reader-location { font: 430 14px/1.5 var(--font-body); color: var(--ink-muted); }
 .reader-location { display: inline-block; margin-inline-start: .3em; max-width: 100%; }
-.om-reading-title .reader-settings { order: 1; }
+.om-reading-title, .study-task > header:has(.reader-toggle) { position: relative; }
+.vf-popover.vf-reader-menu { width: 410px; }
+.vf-reader-menu .reader-settings { background: transparent; padding: 6px; }
+.vf-reader-menu .reader-settings > button { grid-column: 1 / -1; }
 .om-reading-title > button, .reader-toggle { flex: none; color: var(--ink-muted); padding: 0; }
 .om-reading-title > button[aria-expanded=true], .reader-toggle[aria-expanded=true] {
   color: var(--ink-primary);
@@ -88,7 +91,6 @@
 .om-reading-title > button:not(.reader-toggle) svg { width: 18px; height: 18px; }
 .reader-toggle svg { width: 22px; height: 22px; }
 .reader-settings {
-  flex: 1 0 100%;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: end;
@@ -98,10 +100,10 @@
   border-radius: var(--radius-card);
 }
 .reader-settings label { display: grid; min-width: 0; gap: 4px; color: var(--ink-muted); font-size: 13px; }
-.reader-settings :is(select, input) { width: 100%; min-width: 0; }
+.reader-settings :is(.vf-combobox, input) { width: 100%; min-width: 0; }
 .reader-settings input[type=range] { cursor: pointer; accent-color: var(--ink-primary); }
 .reader-settings button { justify-self: end; color: var(--ink-muted); padding-inline: 8px; }
-.reader-settings select { border: 1px solid var(--border-strong); padding-inline: 8px; border-radius: var(--radius-ctrl); background: var(--bg-surface); color: var(--ink-primary); }
+.reader-settings .vf-combobox { border: 1px solid var(--border-strong); padding-inline: 8px; border-radius: var(--radius-ctrl); background: var(--bg-surface); color: var(--ink-primary); }
 @container study (width < 600px) {
   .om-focus-inner { --reader-auto-size: 16px; }
   .om-markdown h2 { font-size: 1.3em; }
@@ -203,7 +205,7 @@
   overflow-wrap: anywhere;
 }
 .memory-pages { display: flex; align-items: center; justify-content: center; }
-.memory-pages select { text-align: center; }
+.memory-pages .vf-combobox { text-align: center; }
 .memory-graph .zoom-window {
   max-width: min(380px, max(274px, 36dvh));
   margin: auto;

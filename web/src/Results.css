@@ -106,7 +106,7 @@
 .vf-answers span { display: block; color: var(--ink-muted); font: 13.5px/1.6 var(--font-body); margin-bottom: 2px; }
 .vf-correction { display: grid; gap: 10px; }
 .vf-correction label { display: grid; gap: 6px; font-weight: 600; min-width: 0; }
-.vf-correction select {
+.vf-correction .vf-combobox {
   width: 100%;
   min-width: 0;
   border: 1px solid var(--border-strong);

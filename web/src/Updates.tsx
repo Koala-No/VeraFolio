@@ -116,7 +116,7 @@ export function UpdateControls({ about = false }: { about?: boolean }) {
     if (install.isPending) return native
       ? t(`正在下载 ${progress}%`, `Downloading ${progress}%`)
       : t('正在准备网页更新…', 'Preparing the web update…')
-    if (done === 'installer' && platform === 'macos') return t(
+    if (done === 'installer' && platform === 'darwin') return t(
       '请先退出知隅，再将磁盘映像中的 VeraFolio 拖入“应用程序”并确认替换。',
       'Quit VeraFolio, then drag it from the disk image to Applications and confirm replacement.',
     )

@@ -1,3 +1,4 @@
+import { Combobox } from './Popover'
 import { useMutation, useQuery, useQueryClient, type UseMutationResult } from '@tanstack/react-query'
 import type { Retrieval } from './retrieval'
 import { RetrievalSettings } from './RetrievalSettings'
@@ -14,14 +15,17 @@ import './providerSettings.css'
 import { presetFor, providerPresets, setupGuide } from './providerPresets'
 import { server } from './storage'
 import { webSearchAvailable } from './webSearch'
-import { setTraceRuntime, useTraceRuntime, type TraceRuntime } from './traceRuntime'
+import { hasDesktopPython, setTraceRuntime, useTraceRuntime, type TraceRuntime } from './traceRuntime'
+import { useDesktopPython } from './DesktopPython'
 
 type OpenSettings = (page: 'general' | 'appearance' | 'readiness' | 'models' | 'retrieval' | 'sync', field?: string) => void
 
-function ReadinessMatrix({ readiness, audio_languages, editable, remote, hasIndex, openSettings }:
-  Pick<Middleware, 'readiness' | 'audio_languages' | 'editable'> & { remote: boolean; hasIndex: boolean; openSettings: OpenSettings }) {
+function ReadinessMatrix({ check, readiness, audio_languages, editable, remote, hasIndex, openSettings }:
+  Pick<Middleware, 'readiness' | 'audio_languages' | 'editable'> & { check: (id: keyof Middleware['readiness']) => Promise<void>; remote: boolean; hasIndex: boolean; openSettings: OpenSettings }) {
   const { t, output, setOutput } = useLanguage()
+  const detection = useMutation({ mutationFn: check, networkMode: 'always' })
   const runtime = useTraceRuntime()
+  const python = useDesktopPython(runtime === 'cpython')
   const audio = audioRequirement(t, output, audio_languages)
   const labels = {
     ready: ['ok', t('就绪', 'Ready')],
@@ -57,7 +61,9 @@ function ReadinessMatrix({ readiness, audio_languages, editable, remote, hasInde
       t('内置 MicroPython 可直接运行。选择逐步模拟可查看数组和指针。完整 Python 核验使用服务器 Docker。', 'MicroPython is built in. Choose the simulator to step through arrays and pointers. Full Python verification uses Docker on the hub.'),
       <>{choose('micropython', t('内置 MicroPython', 'Built-in MicroPython'))}
         {choose('local-python', t('Python 逐步模拟', 'Python simulator'))}
-        {readiness.sandbox === 'ready' ? choose('python', 'Docker · Python') : docker}{connect}</>],
+        {hasDesktopPython() && choose('cpython', t('本机 CPython', 'Local CPython'))}
+        {readiness.sandbox === 'ready' ? choose('python', 'Docker · Python') : docker}{connect}
+        {python.controls}</>],
     native: [t('C/C++ 编译', 'C/C++ compilation'),
       t('本机可模拟基础语法。完整编译需要服务器 Docker。', 'Simulate basic syntax locally. Full compilation requires Docker on the hub.'),
       <>{choose('local-c', t('本机 C/C++ 模拟', 'Local C/C++ simulator'))}
@@ -83,7 +89,13 @@ function ReadinessMatrix({ readiness, audio_languages, editable, remote, hasInde
           <div className="om-section-header">{rows[id][0]}<span className={'om-badge om-badge-' + tone}>{label}</span></div>
           <p>{rows[id][1]}</p>
         </div>
-        <div className="om-service-actions">{rows[id][2]}</div>
+        <div className="om-service-actions">
+          {rows[id][2]}
+          <button disabled={detection.isPending} onClick={() => detection.mutate(id)}>{t('检测环境', 'Check environment')}</button>
+          {detection.variables === id && (detection.isError
+            ? <span role="alert">{t('环境检测失败，请重试。','Environment check failed. Try again.')}</span>
+            : <span role="status">{detection.isPending ? t('检测中…','Checking…') : t('已检查配置 · ', 'Configuration checked · ') + label}</span>)}
+        </div>
       </li>
     })}
   </ul>
@@ -194,13 +206,8 @@ function Preset({ address, backup, choose }: { address: string; backup?: boolean
   </div>
   return <div className="om-preset">
     <label>{t('备用厂商', 'Backup provider')}
-      <select value={current?.url ?? ''} onChange={event => {
-        const url = event.currentTarget.value
-        choose(url, url ? presetFor(url)!.model : '')
-      }}>
-        <option value="">{t('自定义', 'Custom')}</option>
-        {providerPresets.map(p => <option key={p.url} value={p.url}>{t(p.zh, p.en)}</option>)}
-      </select>
+      <Combobox value={current?.url ?? ''} onChange={url => choose(url, url ? presetFor(url)!.model : '')}
+        options={[{value:'',label:t('自定义','Custom')}, ...providerPresets.map(p=>({value:p.url,label:t(p.zh,p.en)}))]} />
     </label>
     {guide}
   </div>
@@ -364,10 +371,8 @@ function BackupFields({ provider, model, providers }: { provider: string; model:
     {!providers && <Preset backup address={url} choose={(address, id) => { setURL(address); setName(id) }} />}
     <div className="om-preferences">
       <label>{t('备用地址', 'Backup URL')}
-        {providers ? <select autoFocus={!provider} required name="backupURL" defaultValue={provider}>
-          <option value="">{t('选择服务', 'Select provider')}</option>
-          {providers.map(endpoint => <option key={endpoint}>{endpoint}</option>)}
-        </select> : <input type="url" name="backupURL" autoFocus={!provider} required value={url}
+        {providers ? <Combobox autoFocus={!provider} required name="backupURL" defaultValue={provider}
+          options={[{value:'',label:t('选择服务','Select provider')}, ...providers.map(endpoint => ({value:endpoint,label:endpoint}))]} /> : <input type="url" name="backupURL" autoFocus={!provider} required value={url}
           onChange={event => setURL(event.currentTarget.value)} />}
       </label>
       <label>{t('模型名称', 'Model name')}<input name="backupModel" pattern="\S+" required maxLength={200}
@@ -396,11 +401,11 @@ function Backups({ models, providers, changed }: Pick<Middleware, 'models' | 'pr
   return <section className="vf-backups">
     <div className="om-setting-rows">
       <label>{t('推理耗尽额度时', 'When reasoning uses all output tokens')}
-        <select name="recovery" defaultValue={models?.recovery ?? 'prompt'}>
-          <option value="prompt">{t('提示直接作答，再试一次', 'Ask for a direct answer once')}</option>
-          <option value="stop">{t('停止生成', 'Stop generating')}</option>
-          <option value="increase_output_budget">{t('加倍额度，再试一次', 'Double the limit once')}</option>
-        </select>
+        <Combobox name="recovery" defaultValue={models?.recovery ?? 'prompt'} options={[
+          {value:'prompt',label:t('提示直接作答，再试一次','Ask for a direct answer once')},
+          {value:'stop',label:t('停止生成','Stop generating')},
+          {value:'increase_output_budget',label:t('加倍额度，再试一次','Double the limit once')},
+        ]} />
       </label>
     </div>
     <div className="om-section-header">
@@ -524,11 +529,10 @@ export function MiddlewareSettings({ space, catalog, page, openSettings }: {
         {page === 'retrieval' && <>
           {!space && (catalog.length ? <div className="om-setting-rows">
             <label>{t('检索空间', 'Search space')}
-              <select value={indexSpace ?? ''} onChange={event => setSelection(event.target.value)}>
-                <option value="">{t('选择学习空间', 'Choose a space')}</option>
-                {catalog.map(({id, subject, chapter}) =>
-                  <option key={id} value={id}>{subject} · {lessonText(id, ui)(chapter)}</option>)}
-              </select>
+              <Combobox value={indexSpace ?? ''} onChange={setSelection} options={[
+                {value:'', label:t('选择学习空间','Choose a space')},
+                ...catalog.map(({id,subject,chapter}) => ({value:id,label:subject+' · '+lessonText(id,ui)(chapter)})),
+              ]} />
             </label>
           </div> : <p>{t('先在首页新建学习空间，再为它选择向量数据库。', 'Create a space on Home to choose its vector database.')}</p>)}
           <p>{server
@@ -546,7 +550,10 @@ export function MiddlewareSettings({ space, catalog, page, openSettings }: {
           : server && <p>{t('请在服务器上配置嵌入模型。', 'Configure an embedding model on the hub.')}</p>)}
       </div>
       {!server && <div hidden={page !== 'models'}><DeviceUsage /></div>}
-      {page === 'readiness' && <ReadinessMatrix readiness={readiness} audio_languages={query.data.audio_languages}
+      {page === 'readiness' && <ReadinessMatrix check={async id => {
+        if (id === 'vector' && indexSpace) await index.refetch({throwOnError: true})
+        else await query.refetch({throwOnError: true})
+      }} readiness={readiness} audio_languages={query.data.audio_languages}
         editable={editable} remote={remote} hasIndex={!!index.data?.external} openSettings={openSettings} />}
     </>
   )

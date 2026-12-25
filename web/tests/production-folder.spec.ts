@@ -2,7 +2,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
 import { strFromU8, unzipSync } from 'fflate'
-import { openPane, openSync } from './nav'
+import { pick, openPane, openSync } from './nav'
 
 test('A material folder keeps identical documents in separate local branches without exporting directory names', async ({ page }, info) => {
   test.skip(info.project.name !== 'desktop')
@@ -58,7 +58,7 @@ test('Importing a question folder from materials opens the local drill for that 
   const button = (name: string) => page.getByRole('button', { name, exact: true })
   await page.goto('/')
   await button('新建空间').click()
-  await page.getByLabel('学科包').selectOption('11408')
+  await pick(page.getByLabel('学科包'), '11408')
   await page.getByLabel('学科名称').fill('计算机')
   await page.getByLabel('当前章节').fill('基础')
   await button('创建并进入').click()

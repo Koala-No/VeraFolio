@@ -1,3 +1,4 @@
+import { Combobox } from '../Popover'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ChevronDown, FileArchive, FolderOpen } from 'lucide-react'
 import { useMemo, useState, type ReactNode } from 'react'
@@ -78,6 +79,9 @@ export function Bank({space, coverage, ref}: {space:Workbench; coverage:ReactNod
     queryFn:() => request<LocalBank|null>(path)})
   const bank = loaded.data ?? empty
   const opened = bank.items.length > 0
+  const playable = useMemo(() => bank.items.filter(item => !item.suspended && item.stem.trim()).length, [bank.items])
+  const verified = useMemo(() => bank.items.filter(item => !item.suspended &&
+    ['curated', 'rule_verified', 'user_confirmed'].includes(item.verification_status)).length, [bank.items])
   const {folder, subject, module, index} = bank.cursor
   const matches = useMemo(() => bank.items.filter(q => folder !== undefined ? q.path.startsWith(folder)
     : q.subject === subject && (!module || q.module.startsWith(module.slice(0,2)))), [bank.items,folder,subject,module])
@@ -110,11 +114,10 @@ export function Bank({space, coverage, ref}: {space:Workbench; coverage:ReactNod
   return <>
     <header>
       <h2>{t(...pack.name)}</h2>
-      <select aria-label={t('专项练习','Practice area')} disabled={open.isPending}
-        value={subject ?? ''} onChange={event => move(start(pack.views.find(v => v.subject === event.target.value)!, bank.items))}>
-        {folder !== undefined && <option value="" disabled>{t('按目录练习','By folder')}</option>}
-        {pack.views.map(v => <option key={v.subject} value={v.subject}>{t(...v.title)}</option>)}
-      </select>
+      <Combobox aria-label={t('专项练习','Practice area')} disabled={open.isPending}
+        value={subject ?? ''} onChange={value => move(start(pack.views.find(v => v.subject === value)!,bank.items))}
+        options={[...folder !== undefined ? [{value:'',disabled:true,label:t('按目录练习','By folder')}] : [],
+          ...pack.views.map(v=>({value:v.subject,label:t(...v.title)}))]} />
     </header>
     {!server && <div className="vf-bank-actions">
       <label className="vf-pack-file"><FolderOpen aria-hidden />
@@ -155,8 +158,9 @@ export function Bank({space, coverage, ref}: {space:Workbench; coverage:ReactNod
           'Cards and figures are stored locally. Closing the bank removes this copy and keeps submitted responses.')
         : t('可直接打开题库 ZIP，或选择整个文件夹。会保留子目录和插图，下次自动打开。',
           'Open a bank ZIP or select a whole folder. Subfolders and figures are kept for next time.')}</p>}
-    <p className="om-muted-note">{t('专项练习只供自测。要参加章节测验，请导入资料后选择「直接测」。',
-      'Drills are for self-study. To take a chapter quiz, import materials and choose Quiz now.')}</p>
+    {opened && <p className="om-muted-note">{t(
+      `共 ${bank.items.length} 张题卡 · 可练 ${playable} 题 · 已核验 ${verified} 题。「直接测」将前 10 道符合条件的纯文字单选题保存到空间资料，未核验题仅供自测。`,
+      `${bank.items.length} cards · ${playable} playable · ${verified} verified. Quiz now saves up to 10 eligible text-only questions to this space. Unverified items are for practice only.`)}</p>}
     {bank.skipped.length > 0 && <details>
       <summary>{t(`跳过 ${bank.skipped.length} 张无效题卡`,`Skipped ${bank.skipped.length} invalid cards`)}</summary>
       {bank.skipped.map(path => <p key={path}>{fileLabel(path)}</p>)}

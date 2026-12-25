@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { chooseStudyMode, openDataManagement, openPane, openRightTab, openSprint } from './nav'
+import { pick, chooseStudyMode, openDataManagement, openPane, openRightTab, openSprint } from './nav'
 
 const server = 'http://127.0.0.1:' + process.env.VERAFOLIO_AUTH_PORT
 
@@ -168,7 +168,7 @@ test('step explanations and tutor answers both stream from the private server', 
     await page.getByRole('button', { name: '查看推导' }).click()
     expect(new URL((await step).url()).origin).toBe(server)
     await expect(page.getByText(/依次插入 1、2、3 后/)).toBeVisible()
-    await page.getByLabel('切换学习空间').selectOption(id)
+    await pick(page.getByLabel('切换学习空间'), id)
     const tutor = page.getByRole('region', { name: 'AI 辅导' })
     await tutor.getByLabel('向 AI 追问').fill('队列长度')
     await tutor.getByRole('button', { name: '预览外发' }).click()

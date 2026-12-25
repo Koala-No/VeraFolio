@@ -9,7 +9,27 @@ use tauri_plugin_sql::{DbInstances, DbPool};
 pub mod blobs;
 #[cfg(windows)]
 mod folders;
+#[cfg(desktop)]
+pub mod study_python;
 mod updates;
+
+#[cfg(desktop)]
+fn file_digest(path: &Path) -> io::Result<String> {
+    use sha2::{Digest, Sha256};
+    use std::io::Read;
+
+    let mut hash = Sha256::new();
+    let mut file = std::fs::File::open(path)?;
+    let mut buffer = vec![0u8; 65536];
+    loop {
+        let count = file.read(&mut buffer)?;
+        if count == 0 {
+            break;
+        }
+        hash.update(&buffer[..count]);
+    }
+    Ok(hash.finalize().iter().map(|b| format!("{b:02x}")).collect())
+}
 
 #[derive(Debug)]
 pub enum VaultError {
@@ -103,6 +123,13 @@ async fn read_blob(app: AppHandle, hash: String) -> Result<String, String> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    let context = tauri::generate_context!();
+    #[cfg(any(windows, target_os = "macos"))]
+    let context = {
+        let mut context = context;
+        context.config_mut().app.windows[0].transparent = true;
+        context
+    };
     let builder = tauri::Builder::default()
         .manage(updates::Updater::default())
         .plugin(tauri_plugin_fs::init())
@@ -111,6 +138,25 @@ pub fn run() {
         .plugin(tauri_plugin_sql::Builder::default().build());
     #[cfg(target_os = "android")]
     let builder = builder.plugin(updates::android::plugin());
+    #[cfg(any(windows, target_os = "macos"))]
+    let builder = builder.setup(|app| {
+        let window = app.get_webview_window("main").expect("main window");
+        #[cfg(windows)]
+        let effect = window_vibrancy::apply_mica(&window, Some(false))
+            .or_else(|_| window_vibrancy::apply_acrylic(&window, Some((230, 241, 250, 160))));
+        #[cfg(target_os = "macos")]
+        let effect = window_vibrancy::apply_vibrancy(
+            &window,
+            window_vibrancy::NSVisualEffectMaterial::Sidebar,
+            None,
+            None,
+        );
+        if let Err(error) = effect {
+            eprintln!("Using a solid desktop backdrop: {error}");
+            window.set_background_color(Some(tauri::window::Color(234, 241, 247, 255)))?;
+        }
+        Ok(())
+    });
     builder
         .invoke_handler(tauri::generate_handler![
             updates::check_update,
@@ -118,6 +164,10 @@ pub fn run() {
             connect_vault,
             commit_vault,
             read_blob,
+            #[cfg(desktop)]
+            study_python::python_environment,
+            #[cfg(desktop)]
+            study_python::python_trace,
             #[cfg(windows)]
             folders::folder_link,
             #[cfg(windows)]
@@ -125,6 +175,6 @@ pub fn run() {
             #[cfg(windows)]
             folders::folder_file,
         ])
-        .run(tauri::generate_context!())
+        .run(context)
         .expect("failed to launch VeraFolio");
 }

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import manifest from '../package.json' with { type: 'json' }
-import { openSettings } from './nav'
+import { pick, openSettings } from './nav'
 
 async function productionUpdates(page: Page, platform: string) {
   // Exercise the production schedule without enabling automatic checks in development.
@@ -22,6 +22,27 @@ test('iOS directs learners to App Store or TestFlight without checking GitHub', 
   await expect(page.getByText('请在 App Store 或 TestFlight 中更新知隅。')).toBeVisible()
   await expect(page.getByRole('button', { name: '检查更新' })).toHaveCount(0)
   expect(checks).toBe(0)
+})
+
+test('macOS explains how to replace the app after the disk image opens', async ({ page }) => {
+  await productionUpdates(page, 'darwin')
+  await page.addInitScript(() => Object.defineProperty(navigator, 'onLine', { value: false, configurable: true }))
+  await page.goto('/')
+  await expect(page.getByLabel('向 AI 追问')).toBeVisible()
+  await page.evaluate(() => {
+    Object.assign(window, { isTauri: true, __TAURI_INTERNALS__: {
+      transformCallback: () => 8,
+      async invoke(command: string) {
+        if (command === 'check_update') return '9.1.2'
+        if (command !== 'install_update') throw new Error('Unexpected command ' + command)
+      },
+    } })
+    Reflect.deleteProperty(navigator, 'onLine')
+    window.dispatchEvent(new Event('online'))
+  })
+  const notice = page.getByRole('region', { name: '应用更新' })
+  await notice.getByRole('button', { name: '下载并安装' }).click()
+  await expect(notice).toContainText('将磁盘映像中的 VeraFolio 拖入“应用程序”并确认替换')
 })
 
 test('reconnecting offers an update without disturbing a draft, and About can install a skipped release', async ({ page }, info) => {
@@ -66,7 +87,7 @@ test('reconnecting offers an update without disturbing a draft, and About can in
   expect(await calls()).toEqual([['check_update', {}]])
 
   await openSettings(page)
-  await page.getByLabel('界面语言').selectOption('en-US')
+  await pick(page.getByLabel('界面语言'), 'en-US')
   const search = page.getByRole('searchbox', { name: 'Search settings' })
   await search.fill('Check for updates')
   await search.press('Enter')

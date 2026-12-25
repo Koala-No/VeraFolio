@@ -13,7 +13,7 @@ async function open() {
   if (storedFile && useIDB) throw new VaultError('file_access_unsupported')
   const vfs = useIDB ? new IDBBatchAtomicVFS(name, { durability: 'strict' }) : new OriginPrivateFileSystemVFS()
   sqlite.vfs_register(vfs, true)
-  return { sqlite, name, useIDB }
+  return { sqlite, name, useIDB, storedFile }
 }
 
 let engine: ReturnType<typeof open> | undefined
@@ -26,11 +26,13 @@ handoff.onmessage = () => next?.()
 
 // Reuse OPFS handles for bursts of input. Each statement still commits before its caller resumes.
 async function serve(first:Query) {
-  const { sqlite, name, useIDB } = await (engine ??= open())
+  const { sqlite, name, useIDB, storedFile } = await (engine ??= open())
   const db = await sqlite.open_v2(name)
   try {
     await sqlite.run(db, 'PRAGMA foreign_keys=ON')
     if (!useIDB) {
+      // Fewer OPFS writes per import. Leave existing databases and their journals in place.
+      if (!storedFile) await sqlite.run(db, 'PRAGMA page_size=32768')
       await sqlite.run(db, 'PRAGMA locking_mode=EXCLUSIVE')
       // Our connection lock supplies the single-writer access needed for WAL without shared memory.
       await sqlite.run(db, 'PRAGMA journal_mode=WAL')

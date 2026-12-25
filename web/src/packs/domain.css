@@ -31,7 +31,7 @@
 }
 .vf-domain > header, .vf-drill-nav, .vf-bank-actions { justify-content: space-between; }
 .vf-domain > header h2 { font: 700 24px/1.3 var(--font-reading); letter-spacing: -.015em; }
-.vf-pack-select, .vf-domain select, .vf-drill-nav input, .vf-drill-reply textarea {
+.vf-pack-select, .vf-domain .vf-combobox, .vf-drill-nav input, .vf-drill-reply textarea {
   max-width: 100%;
   padding: 7px 10px;
   border: 1px solid var(--border-strong);
@@ -40,8 +40,8 @@
   color: var(--ink-primary);
   font: 400 14px var(--font-body);
 }
-.vf-pack-select, .vf-domain select { cursor: pointer; }
-.vf-pack-select:hover, .vf-domain select:hover { background: var(--bg-hover); }
+.vf-pack-select, .vf-domain .vf-combobox { cursor: pointer; }
+.vf-pack-select:hover, .vf-domain .vf-combobox:hover { background: var(--bg-hover); }
 .vf-pack-label { color: var(--ink-muted); font-size: 13px; }
 .vf-coverage {
   display: grid;
@@ -150,11 +150,18 @@
 @container (width < 480px) {
   .vf-domain > section { padding: 10px; }
   .vf-domain > header h2 { font-size: 20px; }
-  .vf-domain > header select { font-size: 13.5px; padding-inline: 6px; }
+  .vf-domain > header .vf-combobox { font-size: 13.5px; padding-inline: 6px; }
   .vf-coverage { grid-template-columns: minmax(0, 1fr); }
   .vf-coverage summary { display: flex; align-items: center; justify-content: space-between; }
   .vf-coverage span { gap: 8px; }
   .vf-coverage details > div { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .vf-pack-label select { flex: 1; }
+  .vf-pack-label .vf-combobox { flex: 1; }
   .vf-drill-prose { font-size: 16px; }
 }
+
+.vf-blanks { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; margin-block: 8px; }
+.vf-blanks button { padding: 3px; flex-direction: column; gap: 0; font-size: 16px; font-weight: 600; }
+.vf-blanks small { font-weight: 450; font-size: 12px; }
+.vf-sentences, .vf-seven-footer { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.vf-sentences button { width: 44px; height: 44px; padding: 0; }
+.vf-seven-footer { justify-content: space-between; min-height: 44px; color: var(--ink-muted); font-size: 13px; }

@@ -24,7 +24,13 @@ export async function installSync(db: LocalVaultPort, version:number, repair:Rep
   await db.execute('CREATE INDEX IF NOT EXISTS sync_scope ON sync_envelopes(space_id)')
   if (!isTauri()) await db.execute('CREATE TABLE IF NOT EXISTS sync_blobs (hash TEXT PRIMARY KEY, data TEXT NOT NULL)')
   await db.execute('CREATE TABLE IF NOT EXISTS sync_cursor (endpoint TEXT PRIMARY KEY, cursor INTEGER NOT NULL, seq INTEGER NOT NULL)')
-  await db.execute('CREATE TABLE IF NOT EXISTS sync_commit (data TEXT NOT NULL)')
+  // The old staging table was emptied by its own insert trigger, never used for durable data.
+  const staging = await db.select("SELECT 1 FROM sqlite_schema WHERE name='sync_commit' AND type='table'")
+  if (staging.length) {
+    if ((await db.select('SELECT 1 FROM sync_commit LIMIT 1')).length) throw new Error('Unapplied vault commit')
+    await db.execute('DROP TABLE sync_commit')
+  }
+  await db.execute('CREATE VIEW IF NOT EXISTS sync_commit(data) AS SELECT NULL WHERE 0')
   await db.execute('DROP TRIGGER IF EXISTS apply_writes')
   await db.execute('DROP TRIGGER IF EXISTS commit_sync')
   const appendEvents = `
@@ -32,22 +38,26 @@ export async function installSync(db: LocalVaultPort, version:number, repair:Rep
     INSERT INTO sync_envelopes(event_id, space_id, tombstone, body)
       SELECT value->>'event_id', value->>'space_id', value->>'entity_kind'='spaces' AND value->>'op'='delete', value
       FROM json_each(NEW.data,'$.events');`
-  const updateRows = (table:string) => `
-      DELETE FROM ${table} WHERE space_id IN
-        (SELECT value->>'id' FROM json_each(NEW.data,'$.edits') WHERE value->>'replace');
-      DELETE FROM ${table} WHERE (space_id,id) IN
-        (SELECT e.value->>'id', w.key FROM json_each(NEW.data,'$.edits') e,
-          json_each(e.value, '$.writes.${table}') w WHERE w.value IS NULL);
+  const updateRows = (table:string, space:string, rows:string) => `
+      DELETE FROM ${table} WHERE space_id=${space} AND id IN
+        (SELECT key FROM json_each(${rows}) WHERE value IS NULL);
       INSERT INTO ${table} (space_id,id,body)
-        SELECT e.value->>'id', w.key, w.value FROM json_each(NEW.data,'$.edits') e,
-          json_each(e.value, '$.writes.${table}') w WHERE w.value IS NOT NULL
+        SELECT ${space}, key, value FROM json_each(${rows}) WHERE value IS NOT NULL
         ON CONFLICT(space_id,id) DO UPDATE SET body=excluded.body;`
+  // Read each space ID once. Extracting it from the full document for every row was quadratic.
+  await db.execute('CREATE VIEW IF NOT EXISTS sync_edit(space,writes,replacing) AS SELECT NULL,NULL,NULL WHERE 0')
+  await db.execute('DROP TRIGGER IF EXISTS commit_edit')
+  await db.execute(`CREATE TRIGGER commit_edit INSTEAD OF INSERT ON sync_edit BEGIN
+    ${[...tables,'figures'].map(table => `
+      DELETE FROM ${table} WHERE NEW.replacing AND space_id=NEW.space;
+      ${updateRows(table, 'NEW.space', `NEW.writes, '$.${table}'`)}`).join('')}
+  END`)
   // Pen lifts can commit their HLC, log and strokes without opening every other table.
   await db.execute('CREATE VIEW IF NOT EXISTS stroke_commit(data) AS SELECT NULL WHERE 0')
   await db.execute('DROP TRIGGER IF EXISTS commit_strokes')
   await db.execute(`CREATE TRIGGER commit_strokes INSTEAD OF INSERT ON stroke_commit BEGIN
     ${appendEvents}
-    ${updateRows('strokes')}
+    ${updateRows('strokes', "NEW.data->>'$.edits[0].id'", "NEW.data, '$.edits[0].writes.strokes'")}
   END`)
   // Autosave changes only the session. Keep its clock and event atomic without scanning the material log.
   await db.execute('CREATE VIEW IF NOT EXISTS batch_commit(data) AS SELECT NULL WHERE 0')
@@ -58,7 +68,7 @@ export async function installSync(db: LocalVaultPort, version:number, repair:Rep
     SELECT RAISE(ABORT,'Missing draft space') WHERE changes() != 1;
   END`)
   // SQLx may route separate statements to different connections. The trigger commits the whole batch.
-  await db.execute(`CREATE TRIGGER commit_sync AFTER INSERT ON sync_commit BEGIN
+  await db.execute(`CREATE TRIGGER commit_sync INSTEAD OF INSERT ON sync_commit BEGIN
     DELETE FROM sync_envelopes WHERE event_id IN (SELECT value FROM json_each(NEW.data,'$.forgotten'));
     DELETE FROM memory WHERE space_id IN
       (SELECT value->>'space_id' FROM json_each(NEW.data,'$.events') WHERE value->>'entity_kind'='memory' AND value->>'op'='delete');
@@ -68,7 +78,8 @@ export async function installSync(db: LocalVaultPort, version:number, repair:Rep
       SELECT value->>'id',value->>'subject',value->>'chapter',value->>'session'
       FROM json_each(NEW.data,'$.edits') WHERE true
       ON CONFLICT(id) DO UPDATE SET session=excluded.session;
-    ${[...tables,'figures'].map(updateRows).join('')}
+    INSERT INTO sync_edit SELECT value->>'id', value->'writes', value->>'replace'
+      FROM json_each(NEW.data,'$.edits');
     DELETE FROM local_drill_drafts WHERE (space_id,id) IN (
       SELECT value->>'space_id', value->>'entity_id' FROM json_each(NEW.data,'$.events')
       WHERE value->>'entity_kind'='drills' AND value->>'op'='put'
@@ -95,7 +106,6 @@ export async function installSync(db: LocalVaultPort, version:number, repair:Rep
       (SELECT value FROM sync_envelopes,json_each(body,'$.blob_hashes'));
     INSERT OR REPLACE INTO sync_cursor SELECT value->>'endpoint', value->>'cursor',
       (SELECT COALESCE(MAX(seq),0) FROM sync_envelopes) FROM json_each(NEW.data,'$.cursors');
-    DELETE FROM sync_commit WHERE rowid=NEW.rowid;
   END`)
   if (version === 3) {
     const rows = await db.select<{body:string}>(`SELECT body FROM sync_envelopes WHERE space_id IN

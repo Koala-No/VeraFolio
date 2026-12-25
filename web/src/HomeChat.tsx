@@ -1,10 +1,10 @@
+import { Combobox, Popover } from './Popover'
 import { fieldRadius } from './fieldRadius'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import {
-  ArrowUp, ChevronDown, CircleDashed, ClipboardList, FileSearch, Lightbulb,
-  Eye, ImagePlus, ListPlus, Map, Plug, Plus, Radical, Square, UserRound, WandSparkles,
-} from 'lucide-react'
+import { backToHome } from './studyNavigation'
+import { useNavigate, useRouter } from '@tanstack/react-router'
+import { ArrowUp, Eye, ImagePlus, ListPlus, Plus, Square, WandSparkles, FileText } from 'lucide-react'
 import { useLanguage } from './language'
 import { Clarifications, ModelConsent, QueuedMessages, TurnNavigator, useFollowups, useReply, type ClarificationAnswers } from './Conversation'
 import { modeInstruction, previewChat, type ChatMessage } from './providers'
@@ -19,22 +19,29 @@ import './HomeChat.css'
 
 type Session = { id: string; updated: number; title: string; messages: ChatMessage[] }
 type Preview = NonNullable<ReturnType<typeof previewChat>>
+type ChatDraft = {
+  text: string; attachments: Preview['attachments']; mode: Preview['mode']
+  queued: ReturnType<typeof useFollowups>['queued']
+}
 const historyKey = 'home-conversation'
 
-export function useHomeChat({ configure, createFor }: { configure: () => void; createFor: (pack: string, importSources: boolean) => void }) {
+export function useHomeChat({ chatId, configure, createFor }: {
+  chatId?: string; configure: () => void; createFor: (pack: string, importSources: boolean) => void
+}) {
+  const navigate = useNavigate()
+  const router = useRouter()
   const { t, output } = useLanguage()
   const goal = sharedGoal()
   const [draft, setDraft] = useState('')
   const live = useReply()
   const followups = useFollowups()
   const [backups,setBackups] = useState<number[]>([])
-  const [active, setActive] = useState<string | null>(null)
+  const drafts = useRef(new Map<string | undefined, ChatDraft>())
+  const owner = useRef(chatId)
   const [preview, setPreview] = useState<Preview | null>(null)
-  const modes = [
-    [Lightbulb, '解释', 'Explain'], [Radical, '解题', 'Solve'], [ClipboardList, '练习', 'Practice'],
-    [Map, '规划', 'Plan'], [FileSearch, '研究', 'Research'],
-  ] as const
-  const controls = useChatControls()
+  const tools = useRef<HTMLButtonElement>(null)
+  const [toolsOpen, setToolsOpen] = useState(false)
+  const controls = useChatControls(undefined, configure)
   const { mode, setMode, webSearch } = controls
   const images = useChatAttachments()
   const imageFile = useRef<HTMLInputElement>(null)
@@ -66,25 +73,26 @@ export function useHomeChat({ configure, createFor }: { configure: () => void; c
       store.getAll(IDBKeyRange.bound([historyKey], [historyKey, []]))))!.sort((a,b) => b.updated - a.updated),
   })
   const sessions = history.data === undefined ? [] : history.data
-  const current = sessions.find(s => s.id === active)
+  const current = sessions.find(s => s.id === chatId)
   const send = useMutation({
     gcTime: 0, networkMode: 'always',
-    mutationFn: async ({ review, signal, approved }: { review: Preview; signal: AbortSignal; approved: number[] }) => {
+    mutationFn: async ({ id, session, review, signal, approved }: {
+      id: string; session?: Session; review: Preview; signal: AbortSignal; approved: number[]
+    }) => {
       const stream = live.start(signal, review.model)
       await review.confirm(signal, approved, stream)
       const {text, cards, model} = stream.result()
       const info = { model, mode: review.mode, webSearch: review.webSearch }
       const messages: ChatMessage[] = [...review.previous, { role: 'user', content: review.query, attachments: review.attachments },
         { role: 'assistant', content: text, cards, info }]
-      let id = current?.id ?? crypto.randomUUID()
       signal.throwIfAborted()
       const updated = Date.now()
-      let title = current?.title ?? Array.from(messages[0].content).slice(0, 45).join('')
+      let title = session?.title ?? Array.from(messages[0].content).slice(0, 45).join('')
       await transaction('settings', 'readwrite', store => {
         const previous = store.get([historyKey, id])
         previous.onsuccess = () => {
           // Another tab may have added a turn while the model was answering.
-          if (current && previous.result?.messages.length !== messages.length - 2) {
+          if (previous.result?.messages.length !== session?.messages.length) {
             id = crypto.randomUUID()
             title += ' · ' + Array.from(messages.at(-2)!.content).slice(0, 20).join('')
           }
@@ -94,9 +102,10 @@ export function useHomeChat({ configure, createFor }: { configure: () => void; c
       await history.refetch()
       return id
     },
-    onSuccess: (id, { signal }) => {
-      if (signal.aborted) return
-      setActive(id)
+    onSuccess: (id, { id: original, signal }) => {
+      if (signal.aborted || id === original) return
+      owner.current = id
+      void navigate({ to: '/chat/$chatId', params: { chatId: id }, replace: true })
     },
     onError: (error, { review, signal }) => {
       if (error.message === 'Provider changed') void client.invalidateQueries({ queryKey: ['middleware'] })
@@ -105,6 +114,30 @@ export function useHomeChat({ configure, createFor }: { configure: () => void; c
   })
   useEffect(() => () => request.current?.abort(), [])
   const inFlight = send.isPending ? send.variables.review : undefined
+  useLayoutEffect(() => {
+    if (owner.current === chatId) return
+    request.current?.abort()
+    const queued = inFlight ? [{ text: inFlight.query, attachments: inFlight.attachments }, ...followups.queued] : followups.queued
+    if (draft || images.attachments.length || queued.length || mode) {
+      drafts.current.set(owner.current, { text: draft, attachments: images.attachments, mode, queued })
+    }
+    owner.current = chatId
+    const saved = drafts.current.get(chatId)
+    drafts.current.delete(chatId)
+    upload.reset()
+    images.clear()
+    stick.current = true
+    controls.resetSearch()
+    followups.clear()
+    setPreview(null)
+    send.reset()
+    setDraft(saved?.text ?? '')
+    setMode(saved?.mode ?? '')
+    if (saved) {
+      images.restore(saved.attachments)
+      for (const item of saved.queued) followups.add(item.text, item.choice, item.attachments)
+    }
+  }, [chatId])
   useEffect(() => {
     const pane = latest.current?.closest('.vf-history')
     if (!pane) return
@@ -113,11 +146,11 @@ export function useHomeChat({ configure, createFor }: { configure: () => void; c
     }
     pane.addEventListener('scroll', onScroll)
     return () => pane.removeEventListener('scroll', onScroll)
-  }, [active, !!inFlight, !!preview])
+  }, [chatId, !!inFlight, !!preview])
   useEffect(() => {
     const pane = latest.current?.closest('.vf-history')
     if (pane && stick.current) pane.scrollTop = pane.scrollHeight
-  }, [active, preview, current?.updated, inFlight, live.text, followups.queued])
+  }, [chatId, preview, current?.updated, inFlight, live.text, followups.queued])
   useEffect(() => { setPreview(null) }, [output, mode, controls.model, controls.provider, webSearch, goal])
   useEffect(() => {
     if (preview && preview.attachments.some(item => !images.attachments.includes(item))) setPreview(null)
@@ -131,27 +164,26 @@ export function useHomeChat({ configure, createFor }: { configure: () => void; c
     }
   }
   function select(id: string | null) {
-    request.current?.abort()
-    upload.reset()
-    images.clear()
-    stick.current = true
-    controls.resetSearch()
-    followups.clear()
-    setPreview(null)
-    setDraft('')
-    setActive(id)
-    setMode('')
-    send.reset()
+    if (id) void navigate({ to: '/chat/$chatId', params: { chatId: id } })
+    else {
+      setPreview(null)
+      if (!backToHome(router.history)) void navigate({ to: '/' })
+    }
   }
   function dispatch(review: Preview, approved: number[]) {
+    const id = chatId ?? crypto.randomUUID()
+    if (!chatId) {
+      owner.current = id
+      select(id)
+    }
     request.current = new AbortController()
     stick.current = true
     setDraft('')
     images.clear()
     setPreview(null)
     controls.resetSearch()
-    send.mutate({ review, approved, signal: request.current.signal })
-    input.current?.focus()
+    send.mutate({ id, session: current, review, approved, signal: request.current.signal })
+    input.current?.focus({ preventScroll: true })
   }
   function submit(inspect = false, value = draft, choice?: ClarificationAnswers, attachments = images.attachments) {
     if (!inspect && preview && !choice && value === draft) return dispatch(preview, backups)
@@ -195,7 +227,7 @@ export function useHomeChat({ configure, createFor }: { configure: () => void; c
           {attachments?.length ? <ChatImages attachments={attachments}/> : null}{content}
         </div> :
         <article key={i}>
-          <div className="vf-complete"><CircleDashed aria-hidden/>{info ? <ReplyLabel info={info}/> : t('完成','Done')}</div>
+          <div className="vf-complete">{info ? <ReplyLabel info={info}/> : t('完成','Done')}</div>
           {content && <AnswerMarkdown text={content}/>}
           {cards && <Clarifications cards={cards} turn={i} draft={false} submit={followups.add}/>}
         </article>)}
@@ -243,7 +275,7 @@ export function useHomeChat({ configure, createFor }: { configure: () => void; c
     {connect.prompt}
     <div ref={fieldRadius} className="vf-compose-box" data-drag={drag}
       onClick={event => {
-        if (event.target instanceof HTMLDivElement) input.current!.focus()
+        if (event.target === event.currentTarget) input.current!.focus()
       }}
       onDragOver={event => {
         if (event.dataTransfer.types.includes('Files')) { event.preventDefault(); setDrag(true) }
@@ -292,11 +324,26 @@ export function useHomeChat({ configure, createFor }: { configure: () => void; c
             e.target.value = ''
             input.current?.focus()
           }}/>
-        <button title={attach} aria-label={attach} disabled={upload.isPending} onClick={() => file.current!.click()}><Plus aria-hidden/></button>
-        <button title={addImage} aria-label={addImage} onClick={() => imageFile.current!.click()}><ImagePlus aria-hidden/></button>
-        {controls.searchToggle}
-        {!inFlight && <button title={inspect} aria-label={inspect} disabled={!canSend || !!preview}
-          onClick={()=>submit(true)}><Eye aria-hidden/></button>}
+        <button type="button" className="vf-tool-btn" ref={tools} aria-label={t('附件与回答偏好','Attachments and preferences')}
+          aria-expanded={toolsOpen} onClick={() => setToolsOpen(!toolsOpen)}><Plus aria-hidden/></button>
+        {toolsOpen && <Popover anchor={tools} onDismiss={()=>setToolsOpen(false)} side="top" className="vf-compose-menu">
+          <button type="button" onClick={() => {setToolsOpen(false); file.current!.click()}} disabled={upload.isPending}>
+            <FileText aria-hidden/>{attach}</button>
+          <button type="button" onClick={() => {setToolsOpen(false); imageFile.current!.click()}}>
+            <ImagePlus aria-hidden/>{addImage}</button>
+          {controls.searchToggle}
+          <button type="button" aria-pressed={steps} onClick={() => { setPreview(null); setSteps(!steps) }}>
+            <WandSparkles aria-hidden/>{stepLabel}</button>
+          <label>{t('回答偏好','Response preference')}
+            <Combobox value={style} onChange={value=>{setPreview(null);setStyle(value)}} options={[
+              {value:'',label:t('默认','Default')},{value:'brief',label:t('简洁','Concise')},{value:'detail',label:t('详细','Detailed')},
+            ]}/>
+          </label>
+          {!inFlight && <button type="button" disabled={!canSend || !!preview} onClick={()=>{setToolsOpen(false);submit(true)}}>
+            <Eye aria-hidden/>{inspect}</button>}
+        </Popover>}
+        {controls.modePicker}
+        {controls.modelPicker}
         {inFlight && <button title={t('停止','Stop')} aria-label={t('停止','Stop')} onClick={() => {
           request.current!.abort()
           restore(inFlight)
@@ -308,25 +355,6 @@ export function useHomeChat({ configure, createFor }: { configure: () => void; c
         </button>
       </div>
     </div>
-    <div className="vf-tray" onChange={() => setPreview(null)}>
-      {conversation && controls.modePicker}
-      <button aria-label={stepLabel} title={stepLabel} aria-pressed={steps}
-        onClick={() => { setPreview(null); setSteps(!steps) }}><WandSparkles aria-hidden/></button>
-      <button aria-label={t('配置服务','Configure provider')} title={t('配置服务','Configure provider')} onClick={configure}><Plug aria-hidden/></button>
-      {controls.modelPicker}
-      <label><UserRound aria-hidden/><span>{t('偏好','Preferences')}</span>
-        <select aria-label={t('回答偏好','Response preference')} value={style} onChange={e => setStyle(e.target.value)}>
-          <option value="">{t('默认','Default')}</option>
-          <option value="brief">{t('简洁','Concise')}</option>
-          <option value="detail">{t('详细','Detailed')}</option>
-        </select><ChevronDown aria-hidden/></label>
-    </div>
-    {!conversation && <div className="vf-modes" role="group" aria-label={t('回答模式','Answer mode')}>
-      {modes.map(([Icon, zh, en]) => <button key={en} aria-pressed={mode === en}
-        onClick={() => { setPreview(null); setMode(mode === en ? '' : en); input.current!.focus() }}>
-        <Icon aria-hidden/>{t(zh, en)}
-      </button>)}
-    </div>}
   </div>
-  return { active, sessions, select, conversation, composer }
+  return { current, sessions, select, conversation, composer }
 }

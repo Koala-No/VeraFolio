@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { openPane } from './nav'
+import { pick, openPane } from './nav'
 
 test.use({ hasTouch: true, reducedMotion: 'reduce' })
 
@@ -15,7 +15,7 @@ for (const en of [false, true]) test('import and inspect a public chapter ' + (e
       const clipped = await page.locator('aside:visible, article:visible, dialog:visible, form:visible').evaluateAll(nodes =>
         nodes.filter(node => node.scrollWidth > node.clientWidth + 1).map(node => node.getAttribute('aria-label') || node.tagName))
       expect.soft(clipped, view).toEqual([])
-      const tooSmall = await page.locator('.materials :is(button,summary,select,textarea,input:not([type=checkbox])):visible').evaluateAll(nodes =>
+      const tooSmall = await page.locator('.materials :is(button,summary,select,textarea,input:not([type=checkbox], [aria-hidden=true])):visible').evaluateAll(nodes =>
         nodes.filter(node => {
           const { width, height } = node.getBoundingClientRect()
           return width < 44 || height < 44
@@ -31,7 +31,7 @@ for (const en of [false, true]) test('import and inspect a public chapter ' + (e
   await button('跟随系统').tap()
   if (en) {
     await button('通用').tap()
-    await page.getByLabel('界面语言').selectOption('en-US')
+    await pick(page.getByLabel('界面语言'), 'en-US')
   }
   await button(t('关闭设置', 'Close settings')).tap()
   await button(t('新建空间', 'New space')).tap()
@@ -56,6 +56,8 @@ for (const en of [false, true]) test('import and inspect a public chapter ' + (e
   const picker = page.waitForEvent('filechooser')
   await button(t('选择文件', 'Choose files')).tap()
   await (await picker).setFiles('../docs/interactive-widgets.md')
+  await expect(page.locator('[data-stage=ready]')).toBeAttached()
+  await openPane(page, en ? 'Sources' : '资料与目录')
   const source = page.getByRole('region', { name: t('学习资料', 'Study materials') })
     .getByRole('button', { name: /interactive-widgets\.md/ })
   await expect(source).toHaveAttribute('aria-expanded', 'false')

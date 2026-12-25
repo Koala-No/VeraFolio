@@ -1,6 +1,7 @@
+import { Combobox } from './Popover'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { ChevronDown, Globe, Shapes, Users } from 'lucide-react'
+import { Globe } from 'lucide-react'
 import { modes } from '../../verafolio/chat.json'
 import { request } from './api'
 import { useLanguage } from './language'
@@ -11,7 +12,7 @@ import { webSearchAvailable } from './webSearch'
 type Settings = Pick<Middleware, 'provider' | 'models'>
 export const answerModes = Object.keys(modes) as (keyof typeof modes)[]
 
-export function useChatControls(space?: string) {
+export function useChatControls(space?: string, configure?: () => void) {
   const { t } = useLanguage()
   const remote = server && space
   const { data } = useQuery<Settings>({
@@ -45,7 +46,7 @@ export function useChatControls(space?: string) {
     }
     return choices
   }, [models, provider, t])
-  const options = useMemo(() => choices.map(({id,label}) => <option key={id} value={id}>{label}</option>), [choices])
+  const options = choices.map(({id,label}) => ({ value:id, label }))
   const selected = choices.find(option => option.id === choice) ?? choices[0]
   useEffect(() => setOverride(undefined), [selected?.provider, selected?.model, models?.web_search])
   const supported = !!selected && webSearchAvailable(selected.provider, selected.model)
@@ -56,24 +57,15 @@ export function useChatControls(space?: string) {
   return {
     mode, setMode, webSearch, role: selected?.role ?? 'main', model: selected?.model, provider: selected?.provider,
     resetSearch: () => setOverride(undefined),
-    modePicker: <label className="vf-mode-picker">
-      <Shapes aria-hidden/>
-      <select aria-label={t('回答模式','Answer mode')} value={mode} onChange={e => setMode(e.target.value as ChatMode)}>
-        <option value="">{t('常规','General')}</option>
-        {answerModes.map(key => <option key={key} value={key}>{t(modes[key][0], key)}</option>)}
-      </select><ChevronDown aria-hidden/>
-    </label>,
-    modelPicker: <label className="vf-model-picker">
-      <Users aria-hidden/>
-      <select aria-label={space ? t('使用模型','Use model') : t('对话模型','Chat model')}
-        title={selected?.label} value={selected?.id ?? ''} disabled={!selected}
-        onChange={event => { setChoice(event.target.value); setOverride(undefined) }}>
-        {!selected && <option value="">{t('未连接模型','No model')}</option>}
-        {options}
-      </select><ChevronDown aria-hidden/>
-    </label>,
-    searchToggle: <button type="button" className="vf-search-toggle" aria-label={search} title={searchHelp}
-      aria-description={searchHelp} disabled={!supported} aria-pressed={webSearch} onClick={() => setOverride(!webSearch)}>
+    modePicker: <Combobox className="vf-mode-picker" aria-label={t('回答模式','Answer mode')} value={mode}
+      onChange={value => setMode(value as ChatMode)}
+      options={[{value:'',label:t('常规','General')},...answerModes.map(key=>({value:key,label:t(modes[key][0],key)}))]} />,
+    modelPicker: selected ? <Combobox className="vf-model-picker"
+      aria-label={space ? t('使用模型','Use model') : t('对话模型','Chat model')} title={selected.label}
+      value={selected.id} onChange={value => { setChoice(value); setOverride(undefined) }} options={options}/>
+      : configure && <button type="button" className="vf-model-picker" onClick={configure}>{t('连接模型','Connect model')}</button>,
+    searchToggle: (supported || configure) && <button type="button" className="vf-search-toggle" aria-label={search} title={searchHelp}
+      aria-description={searchHelp} aria-pressed={webSearch} onClick={() => supported ? setOverride(!webSearch) : configure?.()}>
       <Globe aria-hidden/>{t('联网','Web')}
     </button>,
   }
@@ -106,7 +98,7 @@ export function useModelPrompt(refocus: () => void, configure?: () => void,
         </div>
       </>}
       <div>
-        <button type="button" onClick={() => dialog.current!.close()}>{t('稍后','Later')}</button>
+        <button type="button" onClick={() => dialog.current!.close(local?.name ? 'space' : '')}>{t('稍后','Later')}</button>
         <button type="button" className={local ? '' : 'primary'} onClick={() => dialog.current!.close('configure')}>{t('去配置','Set up now')}</button>
       </div>
     </dialog>,

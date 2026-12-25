@@ -1,10 +1,11 @@
+import { Popover } from './Popover'
 import { fieldRadius } from './fieldRadius'
 import { preferenceKey } from './persistence'
 import { DomainSettings } from './packs/DomainPack'
-import { ArrowLeft, Brain, Check, CircleUserRound, Settings as Gear, ChevronUp, Database, Info, KeyRound, Layers, ListChecks, Palette, RefreshCw, Search, SlidersHorizontal } from 'lucide-react'
+import { ArrowLeft, Brain, Check, CircleUserRound, Settings as Gear, ChevronUp, Database, Info, KeyRound, Layers, ListChecks, Palette, RefreshCw, SlidersHorizontal, X } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { useLocation, useRouter } from '@tanstack/react-router'
-import { flushSync } from 'react-dom'
+import { useRouter, useSearch } from '@tanstack/react-router'
+import { Brand } from './Brand'
 import type { Workbench, Space } from './api'
 import { MemoryEditor } from './LearnerMemory'
 import { DataManagement } from './DataManagement'
@@ -71,11 +72,12 @@ function Avatar({name}: {name: string}) {
 
 type StudySettings = { space: Workbench; refreshHistory: () => Promise<void> }
 
-function Settings({study, catalog, close, name, setName, initial}: {
-  study?: StudySettings; catalog: Space[]; close: () => void; name: string; setName: (name: string) => void; initial: string
+function Settings({study, catalog, close, name, setName, page}: {
+  study?: StudySettings; catalog: Space[]; close: () => void; name: string; setName: (name: string) => void; page: string
 }) {
   const space = study?.space
   const { t, ui } = useLanguage()
+  const router = useRouter()
   const [goal, setGoal] = useState(() => localStorage.getItem(preferenceKey('goal')) ?? '')
   const shareGoal = preferenceKey('shareGoal')
   const groups = [
@@ -113,17 +115,27 @@ function Settings({study, catalog, close, name, setName, initial}: {
       ],
     },
   ]
-  const [current, setCurrent] = useState(initial)
+  const items = groups.flatMap(group => group.items)
+  const available = (item: typeof items[number]) => !!study || (item.id !== 'memory' && item.id !== 'data')
+  const active = items.find(item => item.id === page && available(item)) ?? items[0]
+  const current = active.id
   const [search, setSearch] = useState('')
   const term = search.trim().toLowerCase()
   const results = groups.map(group => ({
     ...group,
-    items: group.items.filter(item =>
-      (study || (item.id !== 'memory' && item.id !== 'data')) &&
+    items: group.items.filter(item => available(item) &&
       [item.label, item.title, item.terms].some(text => text.toLowerCase().includes(term))),
   })).filter(group => group.items.length)
+  const dialog = useRef<HTMLDialogElement>(null)
   const heading = useRef<HTMLHeadingElement>(null)
+  const nextField = useRef<string | null>(null)
   const sync = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const panel = dialog.current!
+    panel.showModal()
+    heading.current!.focus({ preventScroll: true })
+    return () => panel.close()
+  }, [])
   useEffect(() => {
     const container = sync.current!
     function reveal(event: Event) {
@@ -133,12 +145,7 @@ function Settings({study, catalog, close, name, setName, initial}: {
     container.addEventListener('toggle', reveal, true)
     return () => container.removeEventListener('toggle', reveal, true)
   }, [])
-  const active = groups.flatMap(group => group.items).find(item => item.id === current)!
-  function select(id: string, field = term) {
-    flushSync(() => {
-      setSearch('')
-      setCurrent(id)
-    })
+  function focusField(field: string) {
     const body = heading.current!.parentElement!
     body.scrollTop = 0
     const match = field && Array.from(body.querySelectorAll<HTMLElement>('label, summary, button')).find(item =>
@@ -151,18 +158,38 @@ function Settings({study, catalog, close, name, setName, initial}: {
     } else heading.current!.focus({ preventScroll: true })
   }
 
-  return <section id="om-settings" aria-label={t('个人设置', 'Personal settings')}>
+  useLayoutEffect(() => {
+    if (nextField.current === null) return
+    focusField(nextField.current)
+    nextField.current = null
+  }, [current])
+  function select(id: string, field = term) {
+    setSearch('')
+    if (id === current) return focusField(field)
+    nextField.current = field
+    void router.navigate({ to: '.', search: prev => ({ ...prev, settings: id }), hash: true, replace: true, resetScroll: false })
+  }
+
+  const label = t('个人设置', 'Personal settings')
+  const dismiss = t('关闭设置', 'Close settings')
+  const content = <section id="om-settings" aria-label={label}>
+    <header>
+      <Brand />
+      {space && <span>{space.subject} · {lessonText(space.id, ui)(space.chapter)}</span>}
+      <button type="button" className="om-icon-btn" aria-label={dismiss} aria-keyshortcuts="Escape" title={dismiss + ' (Esc)'} onClick={close}>
+        <X aria-hidden/>
+      </button>
+    </header>
     <nav aria-label={t('设置分类', 'Settings categories')} onKeyDown={event => {
       if (event.key === 'Escape' && search && !event.nativeEvent.isComposing) {
         event.preventDefault()
         setSearch('')
       }
     }}>
-      <button autoFocus aria-label={t('关闭设置', 'Close settings')} onClick={close}>
-        <ArrowLeft aria-hidden/><span>{t('返回工作台', 'Back to study')}</span>
+      <button type="button" aria-label={t('返回', 'Back')} onClick={close}>
+        <ArrowLeft aria-hidden/><span>{t('返回', 'Back')}</span>
       </button>
       <label className="om-settings-search">
-        <Search aria-hidden/>
         <input type="search" aria-label={t('搜索设置', 'Search settings')} placeholder={t('搜索设置', 'Search settings')}
           value={search} onChange={event => setSearch(event.target.value)} onKeyDown={event => {
             if (event.key !== 'Enter' || event.nativeEvent.isComposing) return
@@ -231,8 +258,6 @@ function Settings({study, catalog, close, name, setName, initial}: {
       </div>}
       {study && current === 'data' && <DataManagement key={study.space.id} {...study} />}
       {current === 'about' && <figure className="om-about">
-        <img src="/brand/color-full.svg" alt="VeraFolio · 知隅" width="334" height="77" />
-        <img src="/brand/dark-full.svg" alt="VeraFolio · 知隅" width="334" height="77" />
         <figcaption>{t('举一隅而以三隅反', 'Adaptive study with your own materials')}</figcaption>
         <p>{t('版本', 'Version')} {version}</p>
         <UpdateControls about />
@@ -242,68 +267,47 @@ function Settings({study, catalog, close, name, setName, initial}: {
       </figure>}
     </div>
   </section>
+  return <dialog ref={dialog} className="om-settings-dialog" aria-label={label}
+    onCancel={event => { event.preventDefault(); close() }}>
+    {content}
+  </dialog>
 }
 
 export function useSettings(catalog: Space[], study?: StudySettings) {
   const { t } = useLanguage()
   const [name, setName] = useState(() => localStorage.getItem(preferenceKey('name')) ?? '')
   const router = useRouter()
-  const settingsPage = useLocation({ select: location => location.state.settingsPage })
+  const { settings: settingsPage } = useSearch({ strict: false })
   const opener = useRef<HTMLElement | null>(null)
   function open(element: HTMLElement, page: string) {
     opener.current = element
-    void router.navigate({ search: true, state: current => ({ ...current, settingsPage: page }), resetScroll: false })
+    void router.navigate({ to: '.', search: prev => ({ ...prev, settings: page }), hash: true, resetScroll: false })
   }
   function close() {
-    if (router.state.location.state.settingsPage) router.history.back()
+    if (opener.current) router.history.back()
+    else void router.navigate({ to: '.', search: prev => ({ ...prev, settings: undefined }), hash: true, replace: true, resetScroll: false })
   }
   useLayoutEffect(() => {
     if (!settingsPage) opener.current?.focus({ preventScroll: true })
   }, [settingsPage])
-  useEffect(() => {
-    if (!settingsPage) return
-    function escape(event: KeyboardEvent) {
-      if (event.key === 'Escape' && !event.defaultPrevented && !event.isComposing && !document.querySelector('dialog[open]')) close()
-    }
-    window.addEventListener('keydown', escape)
-    return () => window.removeEventListener('keydown', escape)
-  }, [settingsPage])
   const [expanded, setExpanded] = useState(false)
   const avatar = useRef<HTMLButtonElement>(null)
-  const menu = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (settingsPage) return
-    function dismiss(event: Event) {
-      if (event.target instanceof Node && !menu.current?.contains(event.target) && !avatar.current?.contains(event.target))
-        setExpanded(false)
-    }
     function shortcut(event: KeyboardEvent) {
       if (event.defaultPrevented || event.isComposing || document.querySelector('dialog[open]')) return
-      if (event.key === 'Escape' && expanded) {
+      if (event.key === ',' && (event.ctrlKey || event.metaKey)) {
         event.preventDefault()
         setExpanded(false)
-        avatar.current!.focus()
-      } else if (event.key === ',' && (event.ctrlKey || event.metaKey)) {
-        event.preventDefault()
-        setExpanded(false)
-        open(document.activeElement as HTMLElement, 'general')
+        open(expanded ? avatar.current! : document.activeElement as HTMLElement, 'general')
       }
     }
     window.addEventListener('keydown', shortcut)
-    if (expanded) {
-      menu.current!.querySelector('button')!.focus()
-      document.addEventListener('pointerdown', dismiss)
-      document.addEventListener('focusin', dismiss)
-    }
-    return () => {
-      window.removeEventListener('keydown', shortcut)
-      document.removeEventListener('pointerdown', dismiss)
-      document.removeEventListener('focusin', dismiss)
-    }
+    return () => window.removeEventListener('keydown', shortcut)
   }, [expanded, settingsPage])
   const personal = t('个人菜单', 'Profile menu')
   const trigger = <>
-    {expanded && <div className="om-account-menu" ref={menu} id="om-profile" role="group" aria-label={personal}
+    {expanded && <Popover className="om-account-menu" anchor={avatar} side="top" onDismiss={() => setExpanded(false)} id="om-profile" role="group" aria-label={personal}
       onKeyDown={event => {
         if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
         event.preventDefault()
@@ -311,19 +315,20 @@ export function useSettings(catalog: Space[], study?: StudySettings) {
         const at = buttons.indexOf(event.target as HTMLButtonElement)
         buttons[(at + (event.key === 'ArrowDown' ? 1 : -1) + buttons.length) % buttons.length].focus()
       }}>
-      <div><Avatar name={name}/><strong>{name.trim() || t('本机用户','Local learner')}</strong></div>
+      <div><strong>{name.trim() || t('本机用户','Local learner')}</strong></div>
       {[
         {page:'general', label:t('个人资料','Personal details'), icon:CircleUserRound},
         {page:'appearance', label:t('个性化','Appearance'), icon:Palette},
         {page:'models', label:t('模型与检索','Models and retrieval'), icon:KeyRound},
+        {page:'settings', label:t('设置','Settings'), icon:Gear},
         {page:'readiness', label:t('服务状态','Service status'), icon:ListChecks},
         {page:'about', label:t('帮助与关于','Help and about'), icon:Info},
       ].map(({page, label, icon:Icon}) =>
-        <button key={page} type="button" onClick={() => {
+        <button data-initial-focus={page === 'general' ? true : undefined} key={page} type="button" onClick={() => {
           setExpanded(false)
-          open(avatar.current!, page)
+          open(avatar.current!, page === 'settings' ? 'general' : page)
         }}><Icon aria-hidden/>{label}</button>)}
-    </div>}
+    </Popover>}
     <div className="om-account-row">
       <button type="button" className="om-avatar" ref={avatar} title={personal} aria-label={personal}
         aria-expanded={expanded} aria-controls={expanded ? 'om-profile' : undefined}
@@ -331,13 +336,13 @@ export function useSettings(catalog: Space[], study?: StudySettings) {
         <Avatar name={name}/>{study && <><span>{name.trim() || t('个人资料', 'My profile')}</span><ChevronUp aria-hidden/></>}
       </button>
       <button type="button" className="om-settings-button" title={t('设置', 'Settings')} aria-label={t('设置', 'Settings')}
-        aria-expanded={!!settingsPage} aria-controls="om-settings" aria-keyshortcuts="Control+, Meta+,"
+        aria-haspopup="dialog" aria-expanded={!!settingsPage} aria-controls={settingsPage ? 'om-settings' : undefined} aria-keyshortcuts="Control+, Meta+,"
         onClick={event => open(event.currentTarget, 'general')}>
         <Gear aria-hidden/><span>{t('设置', 'Settings')}</span>
       </button>
     </div>
   </>
-  const drawer = settingsPage && <Settings initial={settingsPage} study={study} catalog={catalog} close={close} name={name} setName={setName} />
+  const drawer = settingsPage && <Settings page={settingsPage} study={study} catalog={catalog} close={close} name={name} setName={setName} />
   function configure() {
     open(document.activeElement as HTMLElement, 'models')
   }

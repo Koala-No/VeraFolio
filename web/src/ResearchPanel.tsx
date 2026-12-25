@@ -1,3 +1,4 @@
+import { Combobox } from './Popover'
 import { useState } from 'react'
 import { ChevronDown, FileSearch } from 'lucide-react'
 import { useMutation, useQuery } from '@tanstack/react-query'
@@ -30,13 +31,11 @@ export function KnowledgeFrontier({ space }: {space:string}) {
       {topics.isSuccess && !gap && <p>{t('当前没有待复习或待核验的考点。','No topics to review or verify in this scope.')}</p>}
       {gap && <fieldset disabled={search.isPending || topics.isFetching} className="grid min-w-0 gap-2">
         <label>{t('当前考点','Current topic')}
-          <select value={gap.topic} onChange={e=>{
-            setSelection(topics.data![e.target.selectedIndex])
+          <Combobox value={gap.topic} onChange={value => {
+            setSelection(topics.data!.find(item => item.topic === value)!)
             setTerms(undefined)
             search.reset()
-          }}>
-            {topics.data!.map(item=><option key={item.topic} value={item.topic}>{item.topic}</option>)}
-          </select>
+          }} options={topics.data!.map(item=>({value:item.topic,label:item.topic}))} />
         </label>
         <p className="om-muted-note">{gap.reason==='review' ? t('来自补弱队列','In the review queue') :
           t('尚未核验掌握情况','Mastery not yet verified')}</p>

@@ -1,3 +1,4 @@
+import { pick } from './nav'
 import { expect, test, type Page } from '@playwright/test'
 
 // Blink's pointer flags are 2 for touch and 4 for a mouse. Touch emulation overrides these flags.
@@ -43,10 +44,10 @@ test.describe('Mouse and touchscreen', () => {
     const button = (name: string) => page.getByRole('button', { name, exact: true })
     await button('模型设置').click()
     await button('通用').click()
-    await page.getByLabel('界面语言').selectOption('en-US')
+    await pick(page.getByLabel('界面语言'), 'en-US')
     await button('Close settings').click()
     await button('Research').click()
-    await page.getByLabel('Response preference').selectOption('detail')
+    await pick(page.getByLabel('Response preference'), 'detail')
     await checkTargets(page)
   })
 })

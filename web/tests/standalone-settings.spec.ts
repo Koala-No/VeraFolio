@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import manifest from '../package.json' with { type: 'json' }
-import { openPane, openSettings } from './nav'
+import { pick, openPane, openSettings } from './nav'
 
 test('VeraFolio keeps its bilingual page title when switching interface language', async ({ page }) => {
   await page.goto('/')
@@ -8,16 +8,18 @@ test('VeraFolio keeps its bilingual page title when switching interface language
   await expect(wordmark).toBeVisible()
   await expect(wordmark).toHaveJSProperty('complete', true)
   expect(await wordmark.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0)
-  await expect(page.getByText('知隅', { exact: true })).toBeVisible()
+  await expect(page.getByRole('link', { name: '返回首页' })).toHaveAttribute('href', '/')
   await expect(page).toHaveTitle('VeraFolio · 知隅')
   await openSettings(page)
-  await page.getByLabel('界面语言').selectOption('en-US')
-  await expect(page.getByText('知隅', { exact: true })).toBeHidden()
-  await expect(wordmark).toBeVisible()
+  await expect(page.getByRole('dialog').getByText('知隅', { exact: true })).toBeVisible()
+  await pick(page.getByLabel('界面语言'), 'en-US')
   await expect(page).toHaveTitle('VeraFolio · 知隅')
   const settings = page.getByRole('region', { name: 'Personal settings' })
+  await expect(settings.getByText('知隅', { exact: true })).toBeHidden()
+  await expect(settings.getByRole('img', { name: 'VeraFolio', exact: true })).toBeVisible()
   await settings.getByText('About', { exact: true }).click()
-  await expect(settings.getByRole('img', { name: 'VeraFolio · 知隅' })).toBeVisible()
+  await expect(settings.getByRole('link', { name: 'VeraFolio', exact: true })).toHaveAttribute('href', '/')
+  await expect(settings.getByRole('img', { name: 'VeraFolio', exact: true })).toHaveCount(1)
   await expect(settings).toContainText('Adaptive study with your own materials')
   await expect(settings).toContainText('Version ' + manifest.version)
   expect(await settings.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
@@ -36,7 +38,7 @@ test('the sidebar footer opens a keyboard-accessible drawer and restores the loc
   await avatar.press('Enter')
   await expect(avatar).toHaveAttribute('aria-expanded', 'true')
   await expect(drawer).toBeVisible()
-  await expect(drawer.getByRole('button', { name: '关闭设置' })).toBeFocused()
+  await expect(drawer.getByRole('heading', { level: 1 })).toBeFocused()
   await drawer.getByRole('button', { name: '就绪度' }).press('Enter')
   await expect(drawer.getByRole('list', { name: '能力就绪矩阵' })).toBeVisible()
   await drawer.getByRole('button', { name: '通用' }).press('Enter')
@@ -127,7 +129,7 @@ test('provider presets clear keys and search when switching and persist the chec
   await expect(online).toBeChecked()
   await panel.getByRole('button', { name: '添加备用模型' }).click()
   await panel.getByLabel('备用密钥').fill(crypto.randomUUID())
-  await panel.getByLabel('备用厂商').selectOption({ label: 'Ollama · 本机' })
+  await pick(panel.getByLabel('备用厂商'), { label: 'Ollama · 本机' })
   await expect(panel.getByLabel('备用密钥')).toHaveValue('')
   await expect(panel.getByLabel('备用地址')).toHaveValue('http://localhost:11434/v1')
   await expect(online).toBeChecked()
@@ -324,7 +326,7 @@ test('standalone Main and Task send only approved passages, with independent out
   const button = (name: string) => page.getByRole('button', { name, exact: true }).first()
   await openSettings(page)
   const panel = page.getByRole('region', { name: '个人设置' })
-  await panel.getByLabel('模型输出语言').selectOption('en-US')
+  await pick(panel.getByLabel('模型输出语言'), 'en-US')
   await panel.getByText('模型与检索', { exact: true }).click()
   await panel.getByLabel('服务地址').fill('https://tutor.example/v1')
   await panel.getByLabel('主模型').fill('large')
@@ -343,7 +345,7 @@ test('standalone Main and Task send only approved passages, with independent out
   await button('取消外发').click()
   expect(calls).toEqual([])
   for (const role of ['main', 'task']) {
-    await tutor.getByLabel('使用模型').selectOption(role)
+    await pick(tutor.getByLabel('使用模型'), role)
     const query = role === 'main' ? '栈是什么意思？' : '整理成闪卡'
     if (role === 'task') await button(query).click()
     await expect(tutor.getByLabel('向 AI 追问')).toHaveValue(query)

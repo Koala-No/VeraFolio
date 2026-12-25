@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { openRightTab } from './nav'
+import { pick, openRightTab } from './nav'
 
 test('bundled MicroPython works offline and cannot reach files, JavaScript or unbounded resources', async ({ page, context }) => {
   const button = (name: string) => page.getByRole('button', { name, exact: true })
@@ -13,7 +13,7 @@ test('bundled MicroPython works offline and cannot reach files, JavaScript or un
   await button('创建并进入').click()
   await openRightTab(page, 'AI 解析与图解')
   await page.getByText('代码执行轨迹图', { exact: true }).click()
-  await page.getByLabel('执行环境').selectOption('micropython')
+  await pick(page.getByLabel('执行环境'), 'micropython')
   await page.getByLabel('整数输入').fill('3')
   const run = async (source: string) => {
     await page.getByLabel('源代码', { exact: true }).fill(source)

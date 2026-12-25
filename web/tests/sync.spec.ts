@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
-import { openStudyActions, openPane, openSync, openDataManagement } from './nav'
+import { pick, openStudyActions, openPane, openSync, openDataManagement } from './nav'
 
 test.use({storageState:{cookies:[], origins:[]}})
 
@@ -44,7 +44,7 @@ test('two standalone devices exchange deltas through the real hub, deduplicate f
   await add(page,'Orbit.md')
   await sync(page)
   await sync(peer)
-  await peer.getByLabel('切换学习空间').selectOption({label:'天文 · 公转'})
+  await pick(peer.getByLabel('切换学习空间'), {label:'天文 · 公转'})
   await expect(peer.getByRole('heading',{name:/Orbit.md/})).toBeVisible()
   await page.context().setOffline(true)
   await peer.context().setOffline(true)

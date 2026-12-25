@@ -1,7 +1,5 @@
-use sha2::{Digest, Sha256};
 use std::{
-    fs,
-    io::{self, Read},
+    fs, io,
     os::windows::fs::MetadataExt,
     path::{Path, PathBuf},
 };
@@ -115,18 +113,7 @@ fn scan(dir: &Path, prefix: &str, files: &mut Vec<(String, String)>) -> io::Resu
         if kind.is_dir() {
             scan(&path, &(relative + "/"), files)?;
         } else if kind.is_file() && supported(&path) {
-            let mut hash = Sha256::new();
-            let mut file = fs::File::open(path)?;
-            let mut buffer = vec![0u8; 65536];
-            loop {
-                let count = file.read(&mut buffer)?;
-                if count == 0 {
-                    break;
-                }
-                hash.update(&buffer[..count]);
-            }
-            let digest = hash.finalize().iter().map(|b| format!("{b:02x}")).collect();
-            files.push((relative, digest));
+            files.push((relative, crate::file_digest(&path)?));
         }
     }
     Ok(())

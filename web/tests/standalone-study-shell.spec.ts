@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { chooseStudyMode, openPane, openScope, openSettings, openStudyActions } from './nav'
+import { pick, chooseStudyMode, openPane, openScope, openSettings, openStudyActions } from './nav'
 
 test('Scope dropdown opens at its trigger, keeps reading in one document and locks on a quiz', async ({ page }, info) => {
   await page.goto('/')
@@ -13,7 +13,7 @@ test('Scope dropdown opens at its trigger, keeps reading in one document and loc
       '---\ndoc_type: 题目\n---\n# 例题\n队列的特点是？\n## 选项\nA. 先进先出\nB. 均可\nC. 后进先出\nD. 均不可\n## 参考答案\nA'})
     return {id, doc: doc.id}
   })
-  await page.goto(`/?space=${id}&source=${doc}/pages/6`)
+  await page.goto(`/space/${id}/doc/${doc}?page=6`)
   const study = page.getByRole('region', {name: '学习主区'})
   const trigger = page.getByRole('button', {name: /当前范围/})
   const scope = page.getByRole('region', {name: '学习范围'})
@@ -237,7 +237,7 @@ test('Long mastery labels leave each chapter topic readable', async ({ page }, i
   await expect(header).toContainText('408')
   await expect(header.getByRole('button')).toHaveCount(0)
   await expect(header.getByRole('combobox')).toHaveCount(0)
-  await page.getByLabel('界面语言').selectOption('en-US')
+  await pick(page.getByLabel('界面语言'), 'en-US')
   await page.keyboard.press('Escape')
   await openPane(page, 'Sources')
   const topics = page.getByRole('navigation', { name: 'Chapter topics' })
@@ -252,7 +252,7 @@ test('Long space names leave the English connection label intact across the thre
   test.skip(info.project.name !== 'mobile')
   await page.goto('/')
   await openSettings(page)
-  await page.getByLabel('界面语言').selectOption('en-US')
+  await pick(page.getByLabel('界面语言'), 'en-US')
   await page.keyboard.press('Escape')
   await openStudyActions(page)
   await page.getByRole('button', { name: 'New space' }).click()

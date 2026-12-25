@@ -1,4 +1,4 @@
-import { openStudyActions, openSync } from './nav'
+import { pick, openStudyActions, openSync } from './nav'
 import { expect, test, type Page } from '@playwright/test'
 import { createServer, type IncomingMessage } from 'node:http'
 import { once } from 'node:events'
@@ -131,7 +131,7 @@ test('Nextcloud and Cloudflare R2 build dedicated sync targets and isolate crede
     await expect(dav).toHaveValue(cloud)
     await settings.getByLabel('WebDAV 用户名').fill(account)
     await settings.getByLabel('应用密码').fill(secret)
-    await settings.getByLabel('存储类型').selectOption('S3')
+    await pick(settings.getByLabel('存储类型'), 'S3')
     await expect(settings.getByLabel('Access Key ID')).toHaveValue('')
     await expect(settings.getByLabel('Secret Access Key')).toHaveValue('')
     await settings.getByRole('button',{name:'Cloudflare R2'}).click()
@@ -193,7 +193,7 @@ test('WebDAV probe verifies a read after write and never sends study data before
 async function setup(page:Page,endpoint:string,kind:'WebDAV'|'S3') {
   const settings = await openSync(page, 'WebDAV / S3')
   if (kind === 'S3') {
-    await settings.getByLabel('存储类型').selectOption('S3',{timeout:3000})
+    await pick(settings.getByLabel('存储类型'), 'S3')
     await settings.getByLabel('区域').fill('auto')
   }
   await settings.getByLabel('存储地址').fill(endpoint)

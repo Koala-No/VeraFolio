@@ -113,6 +113,7 @@ test('LocalVault reopens a prior installation without forking device history or 
   await page.goto('/appearance.js')
   const file = info.outputPath('prior-installation.db')
   const db = await legacyVault(page, file)
+  db.exec('DROP VIEW sync_commit; CREATE TABLE sync_commit (data TEXT NOT NULL); PRAGMA page_size=4096; VACUUM')
   db.close()
   // Simulate an older installation and a different file at the new destination.
   await page.evaluate(async bytes => {

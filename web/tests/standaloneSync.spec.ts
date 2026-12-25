@@ -2,7 +2,7 @@ import { lessons } from './formats'
 import { test, expect, type Page } from '@playwright/test'
 import { createHash } from 'node:crypto'
 import type { SyncEnvelope } from '../src/syncEngine'
-import { openPane } from './nav'
+import { pick, openPane } from './nav'
 
 const vault = (tab:Page, path:string, method='GET', body?:object) =>
   tab.evaluate(async ({path,method,body}) => {
@@ -65,7 +65,7 @@ test('a shared draft counts once in review, mastery and memory with '+edit, asyn
   }
   await page.reload()
   await openPane(page,'资料与目录')
-  await page.getByLabel('切换学习空间').selectOption(id)
+  await pick(page.getByLabel('切换学习空间'), id)
   await openPane(page,'学习主区')
   await expect(page.getByRole('heading',{name:'逐题回顾'})).toBeVisible()
   for (const q of questions) await expect(page.locator('[id="'+q.id+'"]')).toContainText(q.prompt)
@@ -90,7 +90,7 @@ test('review follows question IDs when the archive records answers out of order'
   await peer.goto(page.url())
   await peer.evaluate(async ({path,archive}) =>
     (await import(path)).localRequest('/sync','PUT',archive),{path:'/src/localVault.ts',archive})
-  await peer.goto('/?space='+id)
+  await peer.goto('/space/'+id)
   await openPane(peer,'学习主区')
   for (const [index,q] of questions.entries()) {
     const review = peer.locator('[id="'+q.id+'"]')

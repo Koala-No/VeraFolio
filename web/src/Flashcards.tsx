@@ -1,5 +1,5 @@
 import { fieldRadius } from './fieldRadius'
-import { ArrowLeft, BookMarked, ChevronDown, Download, Layers } from 'lucide-react'
+import { ArrowLeft, BookMarked, ChevronDown, Download } from 'lucide-react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { request, type Workbench } from './api'
 import { lessonText } from './lessonText'
@@ -54,10 +54,10 @@ export function Flashcards({ space, active, close }: { space: Workbench; active:
       : output === 'en-US' ? ' · Complete the formula.' : ' · 请补全公式。')
   }
   const title = t('记忆卡组', 'Flashcard deck')
-  const back = t('收起卡组', 'Close deck')
+  const back = t('返回学习工具', 'Back to tools')
   return <section className="study-task" hidden={!active} id="flashcards" tabIndex={-1} aria-label={title}>
     <header>
-      <button aria-label={back} title={back} onClick={close}><ArrowLeft aria-hidden /></button>
+      <button aria-label={back} title={back} onClick={close}><ArrowLeft aria-hidden />{back}</button>
       <h1>{title}</h1>
       {!!data?.length && !isFetching && !error && <span className="om-muted-note">{t(
         data.length + ' 张', data.length + (data.length === 1 ? ' card' : ' cards'))}</span>}
@@ -67,7 +67,7 @@ export function Flashcards({ space, active, close }: { space: Workbench; active:
         t('导出失败，请检查保存位置后重试。', 'Export failed. Check the save location and retry.')}</p>}
     {isFetching && <p role="status">{t('正在核对出处…', 'Checking sources…')}</p>}
     {!isFetching && !error && data && !data.length && <div className="deck-empty">
-      <Layers aria-hidden />
+
       <h2>{t('暂无闪卡', 'No flashcards yet')}</h2>
       <p>{t('选中原文转为闪卡，或从汇总中提取定义和公式。',
         'Save a passage or compile a summary with definitions or formulas.')}</p>

@@ -1,8 +1,13 @@
-import { expect, test } from '@playwright/test'
+import { openPane, openSettings, pick } from './nav'
+import { expect, test, type Page } from '@playwright/test'
+
+async function openComposerMenu(page: Page) {
+  await page.getByRole('button', { name: '附件与回答偏好' }).click()
+}
 
 test('Action buttons have round ends and the composer keeps a quarter of its short side as it grows', async ({ page }, info) => {
   await page.goto('/')
-  const action = page.getByRole('button', { name: '解题', exact: true })
+  const action = page.getByRole('combobox', { name: '回答模式' })
   await expect(action).toBeVisible()
   const reachesEnd = await action.evaluate(button => {
     const { width, height } = button.getBoundingClientRect()
@@ -12,7 +17,7 @@ test('Action buttons have round ends and the composer keeps a quarter of its sho
   const box = page.locator('.vf-compose-box')
   const curve = () => box.evaluate(el => {
     const { width, height } = el.getBoundingClientRect()
-    return parseFloat(getComputedStyle(el).borderRadius) / Math.min(width, height)
+    return parseFloat(getComputedStyle(el).borderRadius) / Math.min(width, height, 80)
   })
   await expect.poll(curve).toBeCloseTo(0.25, 3)
   const initial = (await box.boundingBox())!
@@ -50,7 +55,7 @@ test('An unconfigured chat asks before opening model settings and keeps the draf
   expect(sent).toEqual([])
 })
 
-async function configure(page: import('@playwright/test').Page, url = 'https://tutor.invalid/v1') {
+async function configure(page: Page, url = 'https://tutor.invalid/v1') {
   await page.getByLabel('服务地址').fill(url)
   await page.getByLabel('主模型', { exact: true }).fill('tutor')
   await page.getByLabel('任务模型', { exact: true }).fill('helper')
@@ -59,13 +64,60 @@ async function configure(page: import('@playwright/test').Page, url = 'https://t
   await page.getByRole('button', { name: '关闭设置' }).click()
 }
 
+test('Picture count and byte limits retain the previous selection', async ({page}) => {
+  await page.goto('/')
+  const field = page.locator('input[accept^="image/png"]')
+  const buffer = await page.locator('textarea').first().screenshot()
+  const image = {name:'draft.png', mimeType:'image/png', buffer}
+  await field.setInputFiles(image)
+  const files = page.locator('.vf-chat-files')
+  await expect(files.locator('img')).toHaveCount(1)
+  const four = 4 * 1024 * 1024
+  for (const batch of [[{...image, buffer:Buffer.alloc(four + 1)}], Array(2).fill({...image, buffer:Buffer.alloc(four)})]) {
+    await field.setInputFiles(batch)
+    await expect(files).toContainText('合计最多 8 MiB')
+    await expect(files.locator('img')).toHaveCount(1)
+  }
+  await field.setInputFiles(Array(15).fill(image))
+  await expect(files.locator('img')).toHaveCount(16)
+  await field.setInputFiles(image)
+  await expect(files).toContainText('最多添加 16 张')
+  await expect(files.locator('img')).toHaveCount(16)
+})
+
+test('Five answer modes send distinct instructions to the configured model', async ({page}) => {
+  const prompts: string[] = []
+  await page.route('https://tutor.invalid/v1/chat/completions', async route => {
+    const body = route.request().postDataJSON()
+    if (body.stream) prompts.push(body.messages[0].content)
+    await route.fulfill({json:{choices:[{message:{content:'OK'}}]}})
+  })
+  await page.goto('/')
+  await page.getByRole('button', {name:'模型设置'}).click()
+  await configure(page)
+  const input = page.getByRole('textbox', {name:'输入问题'})
+  for (const [mode, section] of [['Explain','核心概念'], ['Solve','推导'], ['Practice','作答要求'], ['Plan','学习安排'], ['Research','证据对照']]) {
+    await pick(page.getByRole('combobox',{name:'回答模式'}), mode)
+    await input.fill('循环队列 ' + mode)
+    await input.press('Enter')
+    await expect.poll(() => prompts.at(-1)).toContain('## ' + section)
+    await expect(page.getByRole('button',{name:'停止',exact:true})).toBeHidden()
+  }
+  expect(new Set(prompts).size).toBe(5)
+})
+
 test('A space keeps its toolbar, question evidence and diagrams through a long reply', async ({ page }, info) => {
   const messages: { content: string }[] = []
   const answer = ['## 题意', '这是**循环队列**，题号 `DS-1`。', '```mermaid', 'flowchart LR', 'A[入队] --> B[出队]', '```',
     '## 推导', '队长为 $n=3$。\n\n'.repeat(45), '## 验算', '核对结束'].join('\n')
-  await page.route('https://tutor.invalid/v1/chat/completions', route => {
+  let resume!: () => void
+  const hold = new Promise<void>(resolve => { resume = resolve })
+  await page.route('https://tutor.invalid/v1/chat/completions', async route => {
     const body = route.request().postDataJSON()
-    if (body.stream) messages.push(...body.messages)
+    if (body.stream) {
+      messages.push(...body.messages)
+      await hold
+    }
     return route.fulfill({json: {choices: [{message: {content: body.stream ? answer : 'OK'}}]}})
   })
   await page.goto('/')
@@ -86,13 +138,16 @@ test('A space keeps its toolbar, question evidence and diagrams through a long r
   const practice = page.getByRole('region',{name:'原题自测'})
   await expect(practice).toContainText('未练习')
   await expect(page.getByText('不能提前发送',{exact:true})).not.toBeVisible()
+  await expect(practice.getByRole('button',{name:'D',exact:true})).toBeInViewport()
+  await page.screenshot({path:info.outputPath('question.png')})
   await practice.getByRole('button',{name:'B',exact:true}).click()
   await practice.getByRole('button',{name:'核对答案'}).click()
   await expect(practice).toContainText('与参考答案一致')
   await practice.getByRole('button',{name:'再练一次'}).click()
   await expect(practice).toContainText('第 2 次练习')
   const tutor = page.getByRole('region',{name:'AI 辅导',exact:true})
-  await tutor.getByLabel('回答模式').selectOption('Solve')
+  await pick(tutor.getByLabel('提问范围'), 'document')
+  await pick(tutor.getByLabel('回答模式'), 'Solve')
   await tutor.getByLabel('向 AI 追问').fill('这道题是什么？')
   await tutor.getByRole('button',{name:'预览外发'}).click()
   const preview = tutor.getByRole('region',{name:'外发预览'})
@@ -102,10 +157,18 @@ test('A space keeps its toolbar, question evidence and diagrams through a long r
   await expect(preview).not.toContainText('## 参考答案')
   await expect(preview).not.toContainText('不能提前发送')
   await preview.getByRole('button',{name:'授权并发送'}).click()
+  const followup = tutor.getByLabel('向 AI 追问')
+  try {
+    await expect.poll(() => messages.length).toBeGreaterThan(0)
+    await followup.fill('下一题怎么做？')
+  } finally {
+    resume()
+  }
   const reply = tutor.getByRole('region',{name:'AI 回答'})
   await expect(reply.locator('strong')).toHaveText('循环队列')
   await expect(reply.locator('code')).toHaveText('DS-1')
   await expect(reply.frameLocator('iframe[title=Mermaid]').locator('figure svg')).toBeVisible()
+  await expect(followup).toHaveValue('下一题怎么做？')
   expect(messages[0].content).toContain('## 验算')
   expect(JSON.parse(messages.at(-1)!.content).passages.join(' ')).toContain('**B.** 三个')
   expect(messages.at(-1)!.content).not.toContain('不能提前发送')
@@ -122,10 +185,15 @@ test('A space keeps its toolbar, question evidence and diagrams through a long r
 
 test('Home sends once on Enter and keeps preview optional and history local', async ({ page }) => {
   const requests: {model: string, messages: {role: string, content: string}[]}[] = []
-  await page.route('https://tutor.invalid/v1/chat/completions', route => {
+  let resume!: () => void
+  const hold = new Promise<void>(resolve => { resume = resolve })
+  await page.route('https://tutor.invalid/v1/chat/completions', async route => {
     const body = route.request().postDataJSON()
     const probe = body.messages[0].content === 'Reply OK'
-    if (!probe) requests.push(body)
+    if (!probe) {
+      requests.push(body)
+      await hold
+    }
     return route.fulfill({json: {choices: [{message: {content: probe ? 'OK' : '## 反馈\n\n**第一步**\n\n- 阅读'}}]}})
   })
   await page.goto('/')
@@ -135,6 +203,7 @@ test('Home sends once on Enter and keeps preview optional and history local', as
   await page.getByRole('button', { name: '去配置' }).click()
   await configure(page)
   const preview = page.getByRole('region', { name: '外发预览' })
+  await openComposerMenu(page)
   await page.getByRole('button', { name: '预览外发' }).click()
   await expect(preview).toContainText('https://tutor.invalid/v1')
   await expect(preview).toContainText('整理笔记')
@@ -143,6 +212,12 @@ test('Home sends once on Enter and keeps preview optional and history local', as
   await expect(input).toHaveValue('整理笔记')
   expect(requests).toEqual([])
   await input.press('Enter')
+  try {
+    await expect.poll(() => requests.length).toBe(1)
+    await input.fill('复习')
+  } finally {
+    resume()
+  }
   await expect(preview).toHaveCount(0)
   await expect(page.getByRole('heading', { name: '反馈' })).toBeVisible()
   expect(requests).toHaveLength(1)
@@ -150,7 +225,8 @@ test('Home sends once on Enter and keeps preview optional and history local', as
   expect(requests[0].messages).toEqual([
     {role: 'system',content: messages[0]}, {role: 'user', content:'整理笔记'},
   ])
-  await input.fill('复习')
+  await expect(input).toHaveValue('复习')
+  await openComposerMenu(page)
   await page.getByRole('button', { name: '预览外发' }).click()
   await expect(preview).toContainText('第一步')
   await expect(preview).toContainText('复习')
@@ -166,25 +242,28 @@ test('Composer uses the chosen mode and model and includes only text added by th
     route.fulfill({json: {choices: [{message: {content:'OK'}}]}}))
   await page.goto('/')
   const input = page.getByRole('textbox', { name: '输入问题' })
-  await page.getByRole('button', { name: '解题', exact: true }).click()
-  await expect(input).toBeFocused()
+  const modePicker = page.getByRole('combobox', { name: '回答模式' })
+  await pick(modePicker, 'Solve')
+  await expect(modePicker).toBeFocused()
+  await input.click()
   await expect(input).toHaveValue('')
   await page.keyboard.insertText('过')
   await input.blur()
   const box = page.locator('.vf-compose-box')
-  const { width, height } = (await box.boundingBox())!
-  await box.click({ position: { x: width * 0.6, y: height - 18 } })
+  await box.click({ position: { x: 40, y: 6 } })
   await expect(input).toBeFocused()
   await page.keyboard.insertText('程')
   await expect(input).toHaveValue('过程')
   const chooser = page.waitForEvent('filechooser')
+  await openComposerMenu(page)
   await page.getByRole('button', {name:'添加文本文件'}).click()
   await (await chooser).setFiles({ name:'notes.md', mimeType:'text/markdown', buffer:Buffer.from('本机笔记') })
   await expect(input).toHaveValue('过程\n本机笔记')
   await page.getByRole('button', { name: '模型设置' }).click()
   await configure(page)
-  await page.getByRole('combobox',{name:'对话模型'}).selectOption('task')
-  await page.getByRole('combobox',{name:'回答偏好'}).selectOption('brief')
+  await pick(page.getByRole('combobox',{name:'对话模型'}), 'task')
+  await openComposerMenu(page)
+  await pick(page.getByRole('combobox',{name:'回答偏好'}), 'brief')
   await page.getByRole('button', { name: '预览外发' }).click()
   const preview = page.getByRole('region', { name: '外发预览' })
   await expect(preview).toContainText('helper')
@@ -193,18 +272,18 @@ test('Composer uses the chosen mode and model and includes only text added by th
   await expect(preview).toContainText('本机笔记')
   await input.fill('更改')
   await expect(preview).toHaveCount(0)
-  await expect(page.getByRole('button', {name:'研究', exact:true})).toBeInViewport()
+  await expect(modePicker).toBeInViewport()
   for (const [mode, heading] of [['练习','练习题'], ['规划','目标与约束'], ['研究','证据对照']]) {
-    await page.getByRole('button', {name:mode, exact:true}).click()
+    await pick(modePicker, { label: mode })
     await expect(input).toHaveValue('更改')
+    await openComposerMenu(page)
     await page.getByRole('button', { name: '预览外发' }).click()
     await expect(preview).toContainText('## ' + heading)
     await preview.getByRole('button', { name: '取消' }).click()
   }
 })
 
-test('Sharing a goal requires opt-in and review, and switching it off removes it from future messages', async ({page}, info) => {
-  test.skip(info.project.name === 'mobile')
+test('Sharing a goal requires opt-in and review, and switching it off removes it from future messages', async ({page}) => {
   const calls: {messages:{role:string;content:string}[]}[] = []
   await page.route('https://tutor.invalid/v1/chat/completions', route => {
     const body = route.request().postDataJSON()
@@ -228,6 +307,7 @@ test('Sharing a goal requires opt-in and review, and switching it off removes it
   await page.getByRole('textbox',{name:'学习目标',exact:true}).fill(goal)
   await button('关闭设置').click()
   await input.fill('帮我复习')
+  await openComposerMenu(page)
   await button('预览外发').click()
   await expect(preview).toContainText('帮我复习')
   await expect(preview).not.toContainText(goal)
@@ -251,8 +331,7 @@ test('Sharing a goal requires opt-in and review, and switching it off removes it
   expect(JSON.stringify(calls[1])).not.toContain(goal)
 })
 
-test('Space chat previews the selected document, widens search on request and invalidates old goal consent', async ({page}, info) => {
-  test.skip(info.project.name === 'mobile')
+test('Space chat previews the selected document, widens search on request and invalidates old goal consent', async ({page}) => {
   const calls: {messages:{role:string;content:string}[]}[] = []
   await page.route('https://tutor.invalid/v1/chat/completions', route => {
     const body = route.request().postDataJSON()
@@ -269,7 +348,7 @@ test('Space chat previews the selected document, widens search on request and in
   await button('创建并进入').click()
   const goal = '复习线性表'
   const share = page.getByRole('checkbox',{name:'让 AI 参考学习目标'})
-  await button('设置').click()
+  await openSettings(page)
   await page.getByRole('textbox',{name:'学习目标',exact:true}).fill(goal)
   await share.check()
   await button('关闭设置').click()
@@ -278,15 +357,17 @@ test('Space chat previews the selected document, widens search on request and in
     {name:'b.md',mimeType:'text/markdown',buffer:Buffer.from('# 队列\n散列表检索')},
   ])
   await expect(page.locator('[data-document]')).toHaveCount(2)
+  await openPane(page, '资料与目录')
   await page.locator('[data-document]').filter({hasText:'a.md'}).getByRole('button',{name:'进入精读'}).click()
+  await openPane(page, '学习主区')
   await expect(page.getByRole('article',{name:'学习区'})).toContainText('入队操作')
   const tutor = page.getByRole('region',{name:'AI 辅导',exact:true})
   const preview = tutor.getByRole('region',{name:'外发预览'})
   const scope = tutor.getByRole('combobox',{name:'提问范围'})
   const question = tutor.getByLabel('向 AI 追问')
-  await scope.selectOption('document')
+  await pick(scope, 'document')
   await question.fill('这份文件有哪些考点？')
-  await expect(scope).toHaveValue('document')
+  await expect(scope).toHaveAttribute('value', 'document')
   await question.press('Enter')
   await expect(preview).toContainText('学习目标 · ' + goal)
   await expect(preview).toContainText('入队操作')
@@ -301,16 +382,17 @@ test('Space chat previews the selected document, widens search on request and in
   await question.fill('散列')
   await question.press('Enter')
   await expect(preview).toContainText('将一起发送的对话')
-  await button('设置').click()
+  await openSettings(page)
   await share.uncheck()
   await button('关闭设置').click()
+  await openPane(page, '学习主区')
   await expect(preview).toHaveCount(0)
   await expect(question).toHaveValue('散列')
   await question.press('Enter')
   await expect(preview).toContainText('扩容规则')
   await expect(preview).not.toContainText('将一起发送的对话')
   await expect(preview).not.toContainText(goal)
-  await scope.selectOption('workspace')
+  await pick(scope, 'workspace')
   await expect(preview).toHaveCount(0)
   await question.press('Enter')
   await expect(preview).toContainText('散列表检索')
@@ -330,12 +412,14 @@ test('A provider change invalidates a reviewed request and leaves the draft for 
   await input.press('Enter')
   await page.getByRole('button', { name: '去配置' }).click()
   await configure(page)
+  await openComposerMenu(page)
   await page.getByRole('button', { name: '预览外发' }).click()
   await expect(page.getByRole('region',{name:'外发预览'})).toContainText('https://tutor.invalid/v1')
   await page.getByRole('button',{ name:'模型设置' }).click()
   await configure(page,'https://second.invalid/v1')
   await expect(page.getByRole('region',{name:'外发预览'})).toHaveCount(0)
   await expect(input).toHaveValue('我自己的问题')
+  await openComposerMenu(page)
   await page.getByRole('button', { name: '预览外发' }).click()
   await expect(page.getByRole('region',{name:'外发预览'})).toContainText('https://second.invalid/v1')
   expect(sends).toEqual(0)
@@ -343,19 +427,22 @@ test('A provider change invalidates a reviewed request and leaves the draft for 
 
 test('English mode choices fit the display and output language stays independent', async ({page}, info) => {
   await page.route('**/chat/completions', route => route.fulfill({json:{choices:[{message:{content:'OK'}}]}}))
+  await page.addInitScript(() => localStorage.setItem('verafolio.theme', 'dark'))
   await page.goto('/')
   await page.getByRole('button',{name:'模型设置'}).click()
   await configure(page)
   await page.getByRole('button',{name:'模型设置'}).click()
   await page.getByRole('button',{name:'通用',exact:true}).click()
-  await page.getByLabel('界面语言').selectOption('en-US')
+  await pick(page.getByLabel('界面语言'), 'en-US')
   await page.getByRole('button',{name:'Close settings'}).click()
-  await page.getByRole('button',{name:'Research',exact:true}).click()
+  await pick(page.getByRole('combobox',{name:'Answer mode'}), 'Research')
+  await page.getByRole('button',{name:'Attachments and preferences'}).click()
   const preference = page.getByRole('combobox',{name:'Response preference'})
-  await preference.selectOption('detail')
+  await pick(preference, 'detail')
   await expect(preference).toBeInViewport({ratio:1})
   await page.screenshot({path:info.outputPath('en.png')})
   await page.getByRole('textbox',{name:'Message'}).fill('check')
+  await page.getByRole('button',{name:'Attachments and preferences'}).click()
   await page.getByRole('button',{name:'Preview request'}).click()
   await expect(page.getByRole('region',{name:'Request preview'})).toContainText('请用中文回答。')
 })
@@ -370,6 +457,7 @@ test('Independent follow-ups in two tabs keep both replies and never disclose th
   async function prepare(tab: typeof page, text:string) {
     const input = tab.getByRole('textbox',{ name:'输入问题' })
     await input.fill(text)
+    await openComposerMenu(tab)
     await tab.getByRole('button', { name: '预览外发' }).click()
     await expect(tab.getByRole('region',{ name:'外发预览' })).toContainText(text)
   }
@@ -423,6 +511,7 @@ test('Streaming on Home keeps all local turns, limits the shared context and req
     if (i===2) await button('预览追问').click()
     else {
       await input.fill('提问 ' + i)
+      await openComposerMenu(page)
       await button('预览外发').click()
     }
     await expect(check).not.toBeChecked()
@@ -514,6 +603,7 @@ test('Separate conversations keep clarification choices and pending drafts priva
   await expect(page.getByRole('definition')).toHaveText('选用实例')
   await expect(page.getByLabel('自行填写')).toHaveCount(0)
   await input.fill('复习')
+  await openComposerMenu(page)
   await button('预览外发').click()
   const preview = page.getByRole('region',{name:'外发预览'})
   await expect(preview.getByRole('listitem').filter({hasText:'选用实例'})).toHaveCount(1)
@@ -545,16 +635,21 @@ test('Five pictures belong to one reply, and changing the model while streaming 
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64')
   await input.fill('看这张图')
   const picker = page.waitForEvent('filechooser')
+  await openComposerMenu(page)
   await button('添加图片').click()
   const pictures = Array.from({length:5}, (_,i) => ({ name:'图' + i + '.png', mimeType:'image/png', buffer:png }))
   await (await picker).setFiles([...pictures,
     { name:'删除.png', mimeType:'image/png', buffer:png }])
   await button('移除图片 删除.png').click()
   const overflow = page.waitForEvent('filechooser')
+  await openComposerMenu(page)
   await button('添加图片').click()
   await (await overflow).setFiles(Array(12).fill(pictures[0]))
   await expect(page.getByText('每条消息最多添加 16 张图片。')).toBeVisible()
   await expect(page.getByText('图片 5/16', {exact:false})).toBeVisible()
+  const thumbnail = button('查看图片 图0.png')
+  await expect(thumbnail.locator('img')).toHaveCSS('object-fit', 'contain')
+  expect(await thumbnail.evaluate(el => parseFloat(getComputedStyle(el).borderTopLeftRadius) / el.clientHeight)).toBeLessThanOrEqual(0.25)
   await button('发送').click()
   await button('去配置').click()
   await button('通义千问 · 北京').click()
@@ -569,10 +664,12 @@ test('Five pictures belong to one reply, and changing the model while streaming 
   await expect(button('移除图片 图4.png')).toBeVisible()
   const model = page.getByLabel('对话模型')
   const mode = page.getByRole('combobox',{name:'回答模式'})
-  await expect(model.locator(':checked')).toHaveText('qwen-plus · 主模型')
+  await expect(model).toHaveText('qwen-plus · 主模型')
+  await openComposerMenu(page)
   await expect(button('联网搜索')).toHaveAttribute('aria-pressed','true')
   await button('联网搜索').click()
-  await button('解题').click()
+  await page.keyboard.press('Escape')
+  await pick(mode, 'Solve')
   await button('发送').click()
   await expect.poll(() => calls.length).toBe(1)
   expect(calls[0].messages[0].content).toContain('## 验算')
@@ -583,11 +680,13 @@ test('Five pictures belong to one reply, and changing the model while streaming 
   await expect(page.getByRole('region',{name:'外发预览'})).toHaveCount(0)
   await expect(page.getByRole('textbox')).toHaveCount(1)
   await expect(page.getByRole('searchbox')).toHaveCount(0)
-  await model.selectOption({label:'qwen3.5-plus'})
-  await mode.selectOption('Explain')
+  await pick(model, {label:'qwen3.5-plus'})
+  await pick(mode, 'Explain')
   await input.fill('再举个例子')
   await expect(page.getByRole('status')).toContainText('qwen-plus · 解题')
+  await openComposerMenu(page)
   await expect(button('联网搜索')).toHaveAttribute('aria-pressed','true')
+  await page.keyboard.press('Escape')
   resume()
   await expect(page.locator('.vf-answer .katex math')).toHaveCount(1)
   await expect(input).toHaveValue('再举个例子')
@@ -616,7 +715,8 @@ test('Five pictures belong to one reply, and changing the model while streaming 
   await button('全局搜索').click()
   const global = page.getByRole('searchbox',{name:'全局搜索'})
   await global.fill('勾股定理')
-  await expect(button('看这张图')).toBeVisible()
+  const results = page.getByRole('region', { name: '全局搜索' })
+  await expect(results.getByRole('button', { name: '看这张图', exact: true })).toBeVisible()
   await global.press('Escape')
   await button('搜索对话').click()
   await button('折叠侧栏').click()

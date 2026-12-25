@@ -1,3 +1,4 @@
+import { Combobox } from '../Popover'
 import { fieldRadius } from '../fieldRadius'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
@@ -20,7 +21,7 @@ export function Practice({space, view, bank, matches, move, warmups}: {
 }) {
   const {t} = useLanguage()
   const {module, index, folder} = bank.cursor
-  const items = matches.length === 0 && warmups && folder === undefined ? warmups : matches
+  const items = !bank.items.length && warmups && folder === undefined ? warmups : matches
   const count = items.length
   const current = items[index]
   const groups = matches.flatMap((q,i) => q.seven ? [i] : [])
@@ -35,20 +36,17 @@ export function Practice({space, view, bank, matches, move, warmups}: {
   const go = (n:number) => move({...bank.cursor,index:n})
   return <>
     <div className="vf-drill-nav">
-      {view.modules && folder === undefined && <select aria-label={t('训练模块','Module')} value={module}
-        onChange={e => move({subject:view.subject, module:e.target.value, index:0})}>
-        {view.modules.map(([name,en]) => <option key={name} value={name}>{t(name,en)}</option>)}
-      </select>}
+      {view.modules && folder === undefined && <Combobox aria-label={t('训练模块','Module')} value={module}
+        onChange={module => move({subject:view.subject,module,index:0})}
+        options={view.modules.map(([name,en])=>({value:name,label:t(name,en)}))} />}
       {items === warmups && <span>{t('本机题库 · 随堂自测','Local bank · Warm-up')}</span>}
-      {groups.length > 0 && <select aria-label={t('七选五题组','Seven-choice passage')}
-        value={groups.includes(index) ? index : ''} onChange={e => go(Number(e.target.value))}>
-        <option value="" disabled>{t('跳到七选五','Go to seven-choice practice')}</option>
-        {groups.map(n => {
+      {groups.length > 0 && <Combobox aria-label={t('七选五题组','Seven-choice passage')}
+        value={groups.includes(index) ? String(index) : ''} onChange={value=>go(Number(value))}
+        options={[{value:'',label:t('跳到七选五','Go to seven-choice practice'),disabled:true},...groups.map(n=>{
           const q = matches[n]
           const {numbers} = q.seven!
-          return <option key={n} value={n}>{t('七选五','Choose five')} · {q.path.split('/').at(-2)} · {numbers[0]}–{numbers.at(-1)}</option>
-        })}
-      </select>}
+          return {value:String(n),label:t('七选五','Choose five')+' · '+q.path.split('/').at(-2)+' · '+numbers[0]+'–'+numbers.at(-1)}
+        })]} />}
       {count > 1 && <div>
         <button onClick={() => go(index-1)} disabled={!index}>{t('上一题','Previous')}</button>
         <label>{t('题序','Item')} <input type="number" min={1} max={count} value={index+1} onChange={e => {
@@ -74,10 +72,8 @@ function ReadingSense({text}: {text:string}) {
   const words = new Set(tokens.filter((_,i) => i%2))
   return <>
     {!!words.size && <label className="vf-pack-label">{t('选择原文词语','Select a word')}
-      <select value={word} onChange={e => select(e.target.value)}>
-        <option value="">{t('按出现顺序','In reading order')}</option>
-        {[...words].map(w => <option key={w}>{w}</option>)}
-      </select>
+      <Combobox value={word} onChange={select} options={[{value:'',label:t('按出现顺序','In reading order')},
+        ...[...words].map(w=>({value:w,label:w}))]} />
     </label>}
     {word ? <p className="vf-drill-prose">{tokens.map((s,i) => s === word ? <mark key={i}>{s}</mark> : s)}</p>
       : <AnswerMarkdown text={text}/>}

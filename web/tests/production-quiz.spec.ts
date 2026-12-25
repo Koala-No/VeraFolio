@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { openPane, openStudyTool, openSettings } from './nav'
+import { pick, openPane, openStudyTool, openSettings } from './nav'
 
 const prompt = '正方形的边长变为原来的 2 倍，面积变为原来的几倍？'
 
@@ -24,7 +24,7 @@ test.beforeEach(async ({ page }) => {
   const form = page.getByRole('form', { name: '录入试题' })
   await form.getByLabel('题干').fill(prompt)
   await form.getByLabel('四个选项').fill('2 倍\n4 倍\n6 倍\n8 倍')
-  await form.getByLabel('标准答案').selectOption('B')
+  await pick(form.getByLabel('标准答案'), 'B')
   await form.getByRole('checkbox').check()
   await button('确认录入').click()
   await expect(form.getByLabel('题干')).toHaveValue('')
@@ -86,7 +86,7 @@ test('an imported question opens above batch entry and keeps its selection when 
 
 test('changing the interface localizes the assisted answer notice and keeps the imported question intact', async ({ page }, info) => {
   await openSettings(page)
-  await page.getByLabel('界面语言').selectOption('en-US')
+  await pick(page.getByLabel('界面语言'), 'en-US')
   await page.keyboard.press('Escape')
   await openPane(page, 'Study')
   const item = page.getByRole('group', { name: '1. ' + prompt })

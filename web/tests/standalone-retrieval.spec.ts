@@ -264,7 +264,7 @@ for (const [status, query] of [
       }
       return id
     }, status)
-    await page.goto('/?space=' + id)
+    await page.goto('/space/' + id)
     const tutor = page.getByRole('region', { name: 'AI 辅导' })
     const input = tutor.getByLabel('向 AI 追问')
     const ask = tutor.getByRole('button', { name: '预览外发' })

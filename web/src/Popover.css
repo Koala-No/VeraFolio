@@ -1,0 +1,69 @@
+.vf-popover:popover-open {
+  position: fixed;
+  inset: auto;
+  z-index: 100;
+  margin: 0;
+  width: max-content;
+  padding: 10px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border-radius: 16px;
+  border: 1px solid var(--border-strong);
+  box-shadow: 0 10px 32px rgb(20 23 30 / 14%), 0 2px 6px rgb(20 23 30 / 6%);
+  background: color-mix(in srgb, var(--bg-surface) 91%, transparent);
+  backdrop-filter: blur(20px) saturate(160%);
+  color: var(--ink-primary);
+  font: 14px/1.5 var(--font-sans, system-ui);
+  overflow-wrap: anywhere;
+}
+.vf-popover:focus { outline: none; }
+button.vf-combobox[role=combobox] {
+  justify-content: space-between;
+  border-radius: 9999px;
+  min-width: 0;
+  max-width: 100%;
+  padding-inline: 14px 12px;
+  gap: 8px;
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+  box-shadow: var(--control-lift);
+}
+.vf-combobox > span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vf-combobox[aria-expanded=true] > svg { transform: rotate(180deg); }
+input.vf-choice-value { position: absolute; min-height: 0; width: 1px; height: 1px; padding: 0; opacity: 0; pointer-events: none; }
+.vf-popover.vf-options:popover-open {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: clamp(245px, var(--anchor-width), 420px);
+  padding: 8px;
+}
+.vf-options > input[type=search] {
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface);
+  font-size: max(1em, 16px);
+  border-radius: 11px;
+  padding: 0 12px;
+  height: 44px;
+  width: 100%;
+  flex: none;
+}
+.vf-options [role=listbox] {
+  min-height: 0;
+  max-height: 300px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.vf-options [role=option] {
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  border-radius: 12px;
+  padding: 6px 12px;
+}
+.vf-options [role=option][data-active=true], .vf-options [role=option]:hover { background: var(--bg-hover); }
+.vf-options [role=option][aria-selected=true] { color: var(--accent); font-weight: 600; background: var(--accent-soft); }
+.vf-options [role=option][aria-disabled=true] { color: var(--ink-muted); opacity: .65; cursor: default; }
+.vf-options > p { padding: 8px; }

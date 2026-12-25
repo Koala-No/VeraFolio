@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { programs } from './tracePrograms'
-import { chooseStudyMode, openStudyActions, openRightTab, openSettings, openPane } from './nav'
+import { pick, chooseStudyMode, openStudyActions, openRightTab, openSettings, openPane } from './nav'
 
 test('dark mode keeps the trace and private notes readable', async ({ page }, info) => {
   await page.addInitScript(() => localStorage.setItem('verafolio.theme', 'system'))
@@ -30,7 +30,7 @@ for (const english of [false, true]) {
     await page.goto('/')
     if (english) {
       await openSettings(page)
-      await page.getByLabel('界面语言').selectOption('en-US')
+      await pick(page.getByLabel('界面语言'), 'en-US')
       await page.keyboard.press('Escape')
       await openPane(page, 'Study')
     }
@@ -71,7 +71,7 @@ for (const english of [false, true]) {
     await page.goto('/')
     if (english) {
       await openSettings(page)
-      await page.getByLabel('界面语言').selectOption('en-US')
+      await pick(page.getByLabel('界面语言'), 'en-US')
       await page.keyboard.press('Escape')
       await openPane(page, 'Study')
     }

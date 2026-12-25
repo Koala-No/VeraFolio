@@ -1,3 +1,4 @@
+import { Combobox, Popover } from './Popover'
 import { useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
 import { CaseSensitive, RotateCcw } from 'lucide-react'
 import { useLanguage } from './language'
@@ -37,25 +38,27 @@ export function ReaderPage({ children }: { children: ReactNode }) {
 export function ReaderDisplayControls() {
   const [open, setOpen] = useState(false)
   const [autoSize, setAutoSize] = useState(17)
-  const panel = useRef<HTMLDivElement>(null)
+  const trigger = useRef<HTMLButtonElement>(null)
   const id = useId()
   const { t } = useLanguage()
   const name = t('阅读设置', 'Reading settings')
   useLayoutEffect(() => {
     if (!open) return
-    const el = panel.current!
+    const el = trigger.current!
     const resize = new ResizeObserver(() => setAutoSize(parseFloat(getComputedStyle(el).getPropertyValue('--reader-auto-size'))))
     resize.observe(el.closest('.om-pane-center')!)
     return () => resize.disconnect()
   }, [open])
   return <>
-    <button type="button" className="reader-toggle" aria-label={name} title={name}
+    <button type="button" ref={trigger} className="reader-toggle" aria-label={name} title={name}
       aria-expanded={open} aria-controls={open ? id : undefined} onClick={() => setOpen(!open)}><CaseSensitive aria-hidden /></button>
-    {open && <ReaderSettings ref={panel} id={id} autoSize={autoSize} />}
+    {open && <Popover anchor={trigger} onDismiss={() => setOpen(false)} align="end" id={id} className="vf-reader-menu">
+      <ReaderSettings autoSize={autoSize} />
+    </Popover>}
   </>
 }
 
-export function ReaderSettings({id, ref, autoSize}: {id?: string; ref?: React.Ref<HTMLDivElement>; autoSize?: number}) {
+export function ReaderSettings({autoSize}: {autoSize?: number}) {
   const { t } = useLanguage()
   const value = useDisplay()
   function change(patch: Partial<Display>) {
@@ -65,7 +68,7 @@ export function ReaderSettings({id, ref, autoSize}: {id?: string; ref?: React.Re
   const pixels = value.size ?? autoSize
   const size = pixels ? pixels + 'px' : t('自动','Auto')
   const width = value.width ? value.width + 'ch' : t('自动','Auto')
-  return <div className="reader-settings" ref={ref} id={id} role="group" aria-label={t('阅读设置','Reading settings')}>
+  return <div className="reader-settings" role="group" aria-label={t('阅读设置','Reading settings')}>
       <label>{t('字号', 'Text size')} · {size}
         <input type="range" min="14" max="24" aria-valuetext={size} value={pixels ?? 17} onChange={e => change({ size: e.target.valueAsNumber })} />
       </label>
@@ -73,18 +76,14 @@ export function ReaderSettings({id, ref, autoSize}: {id?: string; ref?: React.Re
         <input type="range" min="48" max="104" aria-valuetext={width} value={value.width ?? 76} onChange={e => change({ width: e.target.valueAsNumber })} />
       </label>
       <label>{t('正文字体','Typeface')}
-        <select value={value.font} onChange={e => change({ font: e.target.value as Display['font'] })}>
-          <option value="serif">{t('衬线体','Serif')}</option>
-          <option value="sans">{t('无衬线体','Sans serif')}</option>
-        </select>
+        <Combobox value={value.font} onChange={font => change({ font: font as Display['font'] })}
+          options={[{value:'serif',label:t('衬线体','Serif')},{value:'sans',label:t('无衬线体','Sans serif')}]} />
       </label>
       <label>{t('纸张颜色','Paper')}
-        <select value={value.paper} onChange={e => change({ paper: e.target.value as Display['paper'] })}>
-          <option value="auto">{t('跟随主题','Theme')}</option>
-          <option value="white">{t('白纸','White')}</option>
-          <option value="cream">{t('米黄','Cream')}</option>
-          <option value="mint">{t('浅绿','Mint')}</option>
-        </select>
+        <Combobox value={value.paper} onChange={paper => change({ paper: paper as Display['paper'] })} options={[
+          {value:'auto',label:t('跟随主题','Theme')}, {value:'white',label:t('白纸','White')},
+          {value:'cream',label:t('米黄','Cream')}, {value:'mint',label:t('浅绿','Mint')},
+        ]} />
       </label>
       <button type="button" onClick={() => change(defaults)}><RotateCcw aria-hidden />{t('重置阅读设置','Reset reading settings')}</button>
   </div>

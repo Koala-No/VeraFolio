@@ -64,14 +64,17 @@ async function writeAndErase(surface: import('@playwright/test').Locator) {
   const button = (name:string) => surface.getByRole('button',{name,exact:true})
   const canvas = surface.locator('canvas')
   await button('钢笔').click({timeout:3000})
+  await expect(canvas).toHaveCSS('pointer-events','auto')
+  await expect(canvas).toHaveCSS('touch-action','auto')
+  await button('手指书写').click()
   await expect(canvas).toHaveCSS('touch-action','none')
-  const draw = async () => canvas.evaluate(c => {
+  const draw = async (pointerType = 'pen', events = ['pointerdown','pointermove','pointermove','pointerup']) => canvas.evaluate((c, {pointerType,events}) => {
     const {x,y,width,height} = c.getBoundingClientRect()
-    for (const [i,type] of ['pointerdown','pointermove','pointermove','pointerup'].entries()) {
-      c.dispatchEvent(new PointerEvent(type, {bubbles:true,pointerType:'pen',pointerId:2,
+    for (const [i,type] of events.entries()) {
+      c.dispatchEvent(new PointerEvent(type, {bubbles:true,pointerType,pointerId:2,
         pressure:[0.1,0.2,1,1][i], clientX:x+width*(0.1+i*0.25),clientY:y+height*0.5}))
     }
-  })
+  }, {pointerType,events})
   await draw()
   const thickness = () => canvas.evaluate((c: HTMLCanvasElement) => {
     const ctx = c.getContext('2d')!
@@ -89,11 +92,19 @@ async function writeAndErase(surface: import('@playwright/test').Locator) {
   expect(await thickness()).toEqual([0,0])
   await button('荧光笔').click()
   await draw()
+  const snapshot = () => canvas.evaluate((node:HTMLCanvasElement) => node.toDataURL())
+  const highlighted = await snapshot()
   await button('清空').click()
   expect(await thickness()).toEqual([0,0])
   await button('撤销').click()
+  await draw('pen', ['pointerdown','pointermove'])
+  expect(await snapshot() === highlighted).toBe(false)
   await button('滚动').click()
+  await expect(canvas).toHaveCSS('pointer-events','none')
   await expect(canvas).toHaveCSS('touch-action','auto')
+  await draw('pen', ['pointermove','pointerup'])
+  for (const type of ['pen','mouse','touch']) await draw(type)
+  expect(await snapshot() === highlighted).toBe(true)
   await expect(surface).toContainText('已保存 1 笔')
 }
 
@@ -122,6 +133,44 @@ test('passage ink and question scratch work survive reload and attempt review',a
   await page.getByRole('button',{name:/^补弱 ·/}).first().click()
   await page.getByRole('region',{name:'变式练习'}).getByText('演算草稿纸').click()
   await expect(pad).toContainText('已保存 0 笔')
+})
+
+test('reading controls keep the passage, ink and toolbar aligned when scrolling to the end', async ({ page }, info) => {
+  await page.goto('/')
+  const pane = page.getByRole('region', {name: '学习主区'})
+  const ink = pane.getByRole('group', {name:'手写批注'})
+  const toggle = ink.getByRole('button', {name:'阅读设置', exact:true})
+  const paper = ink.locator('.ink-page')
+  const canvas = ink.locator('canvas')
+  const banner = page.getByRole('banner')
+  await expect(paper).toBeVisible()
+  await page.evaluate(() => document.fonts.ready)
+  const before = await paper.boundingBox()
+  const pinned = await banner.boundingBox()
+  await toggle.click()
+  const slider = page.getByRole('slider', {name:'字号'})
+  await expect(slider).toBeInViewport({ratio:1})
+  expect(await paper.boundingBox()).toEqual(before)
+  await slider.press('End')
+  await expect(paper).toHaveCSS('font-size','24px')
+  await page.screenshot({path:info.outputPath('reader-settings.png')})
+  await toggle.click()
+  await expect(slider).toBeHidden()
+  await ink.getByRole('button',{name:'手写批注'}).click()
+  await expect(canvas).toHaveCSS('pointer-events','none')
+  expect(await canvas.evaluate(node => {
+    const { top, height } = node.getBoundingClientRect()
+    const sheet = node.parentElement!.getBoundingClientRect()
+    return top === sheet.top && height === sheet.height
+  })).toBe(true)
+  await pane.getByRole('button', {name:'回到原文'}).click()
+  await pane.evaluate(el => { el.scrollTop = el.scrollHeight })
+  await pane.hover()
+  await page.mouse.wheel(0, 1400)
+  await expect(banner).toBeInViewport({ratio:1})
+  expect(await banner.boundingBox()).toEqual(pinned)
+  expect(await page.evaluate(() => [scrollY, document.body.scrollTop, document.querySelector('main')!.scrollTop])).toEqual([0,0,0])
+  await page.screenshot({path:info.outputPath('reader-bottom.png')})
 })
 
 test('scratchpad sends only the PNG and stem previewed to the learner', async ({page}) => {

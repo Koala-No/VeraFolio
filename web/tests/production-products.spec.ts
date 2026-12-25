@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { openPane, openSettings } from './nav'
+import { pick, openPane, openSettings } from './nav'
 
 test.use({ hasTouch: true, reducedMotion: 'reduce' })
 
@@ -33,7 +33,7 @@ for (const en of [false, true]) test('offline study tools keep the original docu
   await context.setOffline(true)
   if (en) {
     await openSettings(page)
-    await page.getByLabel('界面语言').selectOption('en-US')
+    await pick(page.getByLabel('界面语言'), 'en-US')
     await button('Appearance').tap()
     await button('Dark').tap()
     await button('Close settings').tap()

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { openPane, openRightTab, openSettings, openStudyActions, openStudyTool } from './nav'
+import { pick, openPane, openRightTab, openSettings, openStudyActions, openStudyTool } from './nav'
 import { lessons } from './formats'
 
 async function enter(page: Page) {
@@ -200,7 +200,7 @@ test('a declined file never grants permission or blocks the next file', async ({
   await expect(materials.locator('[data-document]')).toContainText('Public notes.md')
   await expect(materials.locator('[data-stage=failed]')).toContainText('Private notes.md')
   await openSettings(page)
-  await page.getByLabel('界面语言').selectOption('en-US')
+  await pick(page.getByLabel('界面语言'), 'en-US')
   await page.keyboard.press('Escape')
   const cancelled = page.locator('[data-stage=failed]')
   await expect(cancelled.getByRole('alert')).toContainText('Sending cancelled.')
@@ -239,7 +239,7 @@ test('a slide label selects the exact reading and search anchor', async ({ page 
   const materials = page.getByRole('region', { name: '学习资料' })
   await materials.locator('input[data-import]').setInputFiles(lessons()[1])
   await materials.getByRole('button', { name: /lesson.pptx/ }).click()
-  await materials.getByLabel('阅读起点').selectOption({ label: 'Slide 2' })
+  await pick(materials.getByLabel('阅读起点'), { label: 'Slide 2' })
   await materials.getByText('进入精读').click()
   const article = page.getByRole('article', { name: '学习区' })
   await expect(article).toContainText('Moon and ocean')

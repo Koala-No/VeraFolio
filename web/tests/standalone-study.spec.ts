@@ -1,5 +1,5 @@
 import { test, expect, type Page, type Locator } from '@playwright/test'
-import { openPane, openSettings, openStudyActions, openStudyTool } from './nav'
+import { pick, openPane, openSettings, openStudyActions, openStudyTool } from './nav'
 
 const notes = '定义：速度是位移随时间的变化率。约定：向东为正。公式 v=s/t。注意 t 不能为零。再看 v=s/t。'
 
@@ -63,7 +63,7 @@ test('line revisions wait for acceptance through discussion and preserve source 
   async function editElsewhere(index: number, after: string) {
     await page.evaluate(async ({index,after})=>{
       const {localRequest} = await import('../src/localVault.ts')
-      const path = '/' + new URL(location.href).searchParams.get('space') + '/study'
+      const path = '/' + new URL(location.href).pathname.split('/')[2] + '/study'
       const {sections:[section]} = await localRequest<import('../src/study').StudySummary>(path,'GET')
       const {start,note,text} = section.blocks[index]
       await localRequest(path,'PATCH',{id:section.id,fingerprint:section.fingerprint,start,before:note ?? text,after})
@@ -223,7 +223,7 @@ test('a micro question sends only the selected quote and latest query in one cli
   const button = await reading(page)
   await openSettings(page)
   const panel = page.getByRole('region', { name: '个人设置' })
-  await panel.getByLabel('模型输出语言').selectOption('en-US')
+  await pick(panel.getByLabel('模型输出语言'), 'en-US')
   await panel.getByText('模型与检索', { exact: true }).click()
   await panel.getByLabel('服务地址').fill('https://micro.example/v1')
   await panel.getByLabel('主模型').fill('large')
@@ -430,7 +430,7 @@ test('podcast links to checked quotes and exports a script without audio tools',
   expect(script.match(/\[运动讲义 · 第 1 页 · \d+\]/g)).toHaveLength(2)
   await page.emulateMedia({colorScheme:'dark'})
   await openSettings(page)
-  await page.getByLabel('界面语言').selectOption('en-US')
+  await pick(page.getByLabel('界面语言'), 'en-US')
   await button('Close settings').click()
   await openPane(page,'Study')
   const english = page.getByRole('region', {name:'Review podcast'})

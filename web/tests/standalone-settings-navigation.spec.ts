@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { openSettings } from './nav'
+import { pick, openSettings } from './nav'
 
 test('personal preferences and service readiness have one destination each', async ({ page }) => {
   await page.goto('/')
@@ -15,7 +15,7 @@ test('personal preferences and service readiness have one destination each', asy
   await search.press('Enter')
   await expect(page.getByLabel('模型输出语言')).toBeFocused()
   await expect(nav.getByRole('button', { name: '通用' })).toHaveAttribute('aria-current', 'page')
-  await page.getByLabel('界面语言').selectOption('en-US')
+  await pick(page.getByLabel('界面语言'), 'en-US')
   await expect(page.getByLabel('Model output language')).toHaveValue('zh-CN')
   await expect(page.getByRole('button', { name: 'General' })).toBeInViewport()
 })
@@ -24,7 +24,7 @@ test('offline settings show no invented usage and keep the retry option readable
   await page.goto('/')
   await openSettings(page)
   await context.setOffline(true)
-  await page.getByLabel('界面语言').selectOption('en-US')
+  await pick(page.getByLabel('界面语言'), 'en-US')
   await page.getByRole('button', { name: 'Models and retrieval' }).click()
   const policy = page.getByLabel('When reasoning uses all output tokens')
   await expect(policy).toBeVisible()

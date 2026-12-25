@@ -1,3 +1,4 @@
+import { Combobox } from './Popover'
 import { fieldRadius } from './fieldRadius'
 import { MediaImport } from './MediaStudy'
 import { ScanPreview } from './ScanPreview'
@@ -10,7 +11,7 @@ import { Figures, locator } from './Reading'
 import { isQuestionFile, questionPage } from './markdown'
 import { LinkedSources } from './LinkedSources'
 import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { BookOpen, Captions, ChevronDown, FilePlus2, FileText, FolderOpen, FolderTree, Layers, Plus, Search, ShieldCheck, Text, Upload, X } from 'lucide-react'
+import { BookOpen, Captions, ChevronDown, FilePlus2, FileText, FolderOpen, FolderTree, Layers, Plus, Search, Text, Upload, X } from 'lucide-react'
 import './materials.css'
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
@@ -176,13 +177,12 @@ export function QuestionEntry({ space, citation, topics }: {
           }}>
             <div className="question-fields">
               <label>{t('所属考点', 'Topic')}
-                <select name="topic" required>{topics.map(topic => <option key={topic}>{topic}</option>)}</select>
+                <Combobox name="topic" required options={topics.map(topic => ({value:topic,label:topic}))} />
               </label>
               <label>{t('题型', 'Question type')}
-                <select value={judgement ? 'judge' : 'choice'} onChange={event => setJudgement(event.target.value === 'judge')}>
-                  <option value="choice">{t('单选题', 'Single choice')}</option>
-                  <option value="judge">{t('判断题', 'True or false')}</option>
-                </select>
+                <Combobox value={judgement ? 'judge' : 'choice'} onChange={type => setJudgement(type === 'judge')} options={[
+                  {value:'choice', label:t('单选题','Single choice')}, {value:'judge',label:t('判断题','True or false')},
+                ]} />
               </label>
             </div>
             <label>{t('题干', 'Question')}<textarea ref={fieldRadius} name="prompt" rows={2} required maxLength={2048} defaultValue={recognized?.prompt} /></label>
@@ -190,10 +190,9 @@ export function QuestionEntry({ space, citation, topics }: {
               <textarea ref={fieldRadius} name="options" rows={4} disabled={judgement} required defaultValue={recognized?.options.join('\n')} />
             </label>
             <label>{t('标准答案', 'Answer key')}
-              <select key={String(judgement)} name="answer" defaultValue={judgement ? '' : recognized?.answer || ''} required>
-                <option value="" disabled>{t('请选择', 'Choose one')}</option>
-                {[...(judgement ? '√×' : 'ABCD')].map(key => <option key={key}>{key}</option>)}
-              </select>
+              <Combobox key={String(judgement)} name="answer" defaultValue={judgement ? '' : recognized?.answer || ''} required
+                options={[{value:'', label:t('请选择','Choose one'), disabled:true},
+                  ...[...(judgement ? '√×' : 'ABCD')].map(key => ({value:key,label:key}))]} />
             </label>
           </fieldset>
           <p>{t('录入时已知答案，此题不计入独立正确记录。', 'You know the answer, so this question cannot count as an independent pass.')}</p>
@@ -273,11 +272,9 @@ function SourceItem({ doc, workbench, open, save, showScan, onRemoved }: {
         {expanded !== undefined && <>
           {canRead && expanded && <>
             <label>{t('阅读起点', 'Start at')}
-              <select value={page} onChange={event => setSelected(Number(event.target.value))}>
-                {doc.unit_labels.map((label, i) => <option key={i} value={i + 1} disabled={unavailable.has(i + 1)}>
-                  {locator(t, { page: i + 1, label })}
-                </option>)}
-              </select>
+              <Combobox value={String(page)} onChange={value => setSelected(Number(value))}
+                options={doc.unit_labels.map((label,i) => ({value:String(i+1), disabled:unavailable.has(i+1),
+                  label:locator(t, {page:i+1,label})}))} />
             </label>
             <div className="source-actions">
               <button onClick={() => open(doc.id, page, false)}>{read}</button>
@@ -582,7 +579,7 @@ export function Materials({ workbench, refresh, open, configureRetrieval, openOn
       </div>
       <dialog className="om-import-dialog" ref={dialog} aria-labelledby="om-import-title" onClose={() => setImporting(false)}>
         <header>
-          <h2 id="om-import-title"><Plus aria-hidden />{t('导入资料', 'Import materials')}</h2>
+          <h2 id="om-import-title">{t('导入资料', 'Import materials')}</h2>
           <button aria-label={t('关闭导入', 'Close import')} onClick={() => dialog.current!.close()}><X aria-hidden /></button>
         </header>
         <fieldset disabled={busy}>
@@ -648,7 +645,7 @@ export function Materials({ workbench, refresh, open, configureRetrieval, openOn
             <LinkedFolder space={space} documents={documents.data} enqueue={enqueue} refresh={refresh} />}
         </fieldset>
         <p className="import-privacy">
-          <ShieldCheck aria-hidden />
+
           {t('默认仅在本地检索。使用外部向量服务前，请逐次确认待发送的内容。', 'Search stays local by default. Review each request before sending text to an external embedding provider.')}
         </p>
         {importing && feedback}

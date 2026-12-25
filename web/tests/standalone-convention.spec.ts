@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { chooseStudyMode, openPane, openRightTab, openSettings } from './nav'
+import { pick, chooseStudyMode, openPane, openRightTab, openSettings } from './nav'
 
 test('standalone T05 regrades the same submission and remembers the chosen convention', async ({ page }) => {
   await page.route('**/api/**', route => route.abort())
@@ -45,7 +45,7 @@ test('standalone T05 regrades the same submission and remembers the chosen conve
   await openRightTab(page, '掌握进度')
   await expect(summary).toContainText('答对 2 · 答错 3')
   await openSettings(page)
-  await page.getByLabel('界面语言').selectOption('en-US')
+  await pick(page.getByLabel('界面语言'), 'en-US')
   await page.keyboard.press('Escape')
   await openPane(page, 'Study')
   const choices = page.getByRole('region', { name: 'Textbook conventions conflict' })
