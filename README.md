@@ -1,85 +1,69 @@
-<h1 align="center"><img src="docs/assets/readme/study.svg" width="100%" alt="VeraFolio · 知隅。答对了，也能打个问号。用讲义出题，回原文查错，换道新题再练。" /></h1>
+# VeraFolio · 知隅
 
-在 B 和 C 之间犹豫了半天，最后蒙对了 B。第二天想再做一遍，翻开错题本，偏偏找不到那道题。
+**[在线体验 Web 版](https://koala-no.github.io/VeraFolio/)**（90 秒 408 样章，无需注册和 API Key） · **[下载桌面 / 移动端安装包](#downloads)**
 
-我做 **VeraFolio · 知隅**，最初就想让答题卡认得 `B?` 这种写法。哪怕 B 是正确答案，那个问号也得留下来。
+答对了，也能打个问号。知隅把讲义、手写批注和练习放在本机。选了 B 却拿不准，就交一份 `B?`。第二天打开复习计划，这道蒙对的题还在。
 
-知隅把讲义、手写批注和练习放进了一个离线学习工作台。从题目就能翻回原文，省得在几百页的 PDF 里找当初画过线的那一页。
+<picture>
+  <source media="(max-width: 540px)" srcset="docs/assets/v05/glass-360.png" />
+  <img src="docs/assets/v05/glass-1440.png" alt="玻璃主题首页，点击体验 408 样章进入循环队列练习" />
+</picture>
 
-<p align="center">
-  <strong><a href="https://github.com/Koala-No/VeraFolio/releases/download/v0.5.0/VeraFolio_0.5.0_x64-setup.exe">下载 Windows 版</a></strong> ·
-  <a href="#downloads">其他平台</a> · <a href="#lesson">试做两题</a>
-</p>
-
-<p align="center">
-  <picture>
-    <source media="(max-width: 540px)" srcset="docs/assets/v03/result-360.png" />
-    <img src="docs/assets/v03/graded-1440.png" alt="面积题选对了 B，逐题回顾显示「答对（不确定）」，考点仍待独立验证" />
-  </picture>
-  <br />
-  <sub>面积题选对了 B，交卷后仍然能看到「不确定」。<a href="docs/assets/v03/graded-1440.png">看桌面原图</a> · <a href="docs/assets/v03/result-360.png">看手机原图</a></sub>
-</p>
+[浅色首页](docs/assets/v05/light-1440.png) · [手机首页](docs/assets/v05/light-360.png) · [架构与基准](#evidence) · [开发与部署](docs/development.md)
 
 <a id="lesson"></a>
-## 选对了 B，为什么还要再练？
+## 90 秒试做一道循环队列题
 
-图里这道题，正方形的边长从 3 厘米变成 6 厘米，面积变成原来的 4 倍。看过一遍答案，很容易记住选 B。要是反过来问，**面积变成原来的 9 倍，边长呢？**
+1. 首页点「体验 408 样章」。数组长度为 8，`front = 6`，`rear = 1`。队尾指向下一写入位，队里有几个元素？
+2. 选 **B（3）**，点「不确定」。批量作答栏会出现 `B?`。确认交卷，逐题回顾显示「答对（不确定）」。
 
-把 9 个小正方形排成三行三列，就能看出边长变成了原来的 3 倍。这才是我复习时想弄明白的地方。所以知隅会单独记录你独立答对了几道新题，反复做对原题不会增加这个次数。
+<picture>
+  <source media="(max-width: 540px)" srcset="docs/assets/v05/sample-quiz-360.png" />
+  <img src="docs/assets/v05/sample-quiz-1440.png" alt="408 循环队列选中 B 并标记不确定" />
+</picture>
+
+3. 看回绕图。从下标 6 走到 7，再回到 0，下标 1 留给下次写入。算式是 `(1 − 6 + 8) % 8 = 3`。
+4. 点「补弱 · 循环队列」，独立做对两道变式。回到逐题回顾，展开两次独立正确记录。次日再从首页「今日待复习」进入，先自己算一遍。
+
+<picture>
+  <source media="(max-width: 540px)" srcset="docs/assets/v05/sample-explanation-360.png" />
+  <img src="docs/assets/v05/sample-explanation-1440.png" alt="逐题回顾用蓝色标出占用的下标 6、7、0 和跨过数组末尾的路径" />
+</picture>
+
+[手机回绕图](docs/assets/v05/sample-explanation-360.png) · [次日复习入口](docs/assets/v05/next-day-1440.png) · [手机复习入口](docs/assets/v05/next-day-360.png)
 
 <details>
-<summary>展开图文示例，用两句话做一次小测</summary>
+<summary>调整语言和模型服务</summary>
 
-### 准备一小段讲义
+在「设置 → 通用」里搜索选项，分别选择界面语言和模型输出语言。
 
-第一次打开知隅，资料库是空的。新建一个“数学”空间，章节填“正方形的面积”。在「导入资料」的「粘贴文字」里，把下面这段存为“面积与边长”。
+<picture>
+  <source media="(max-width: 540px)" srcset="docs/assets/v05/picker-360.png" />
+  <img src="docs/assets/v05/picker-1440.png" alt="圆角下拉框内可搜索模型输出语言" />
+</picture>
 
-> 正方形的面积等于边长的平方。边长由 3 厘米变成 6 厘米，面积由 9 平方厘米变成 36 平方厘米。
+在「模型与检索」里为课程和个人账号分别保存服务，点卡片上的「切换使用」。图中用本地模拟服务演示双账号。
 
-在「查看原文出处」里核对数字和资料名，然后从「学习」打开「从本页录入试题」。保留单选题，题干填“正方形的边长变为原来的 2 倍，面积变为原来的几倍？”下面四个选项可以直接粘贴。
-
-```text
-2 倍
-4 倍
-6 倍
-8 倍
-```
-
-36 ÷ 9 = 4，所以标准答案选 B。勾选「我已核对题目、答案和出处」后确认录入。
-
-### 试试 `√,B?`
-
-切到「直接测」。第 1 题让你判断一段引文是否在原文结尾，第 2 题就是刚录入的面积题。选 B 后点「不确定」，也可以在「批量作答」中填 `√,B?`，再确认交卷。
-
-[![批量答题卡里，第一题选了对勾，第二题选了 B 并标记不确定](docs/assets/v03/batch-1440.png)](docs/assets/v03/batch-1440.png)
-<p align="center"><sub>图里的引文在开头。这里故意选错第 1 题，看看知隅怎么安排复习。</sub></p>
-
-### 两道题，交卷后各去了哪里？
-
-第 1 题答错了。在「逐题回顾」里点「回到原文」，对照第一句和最后一句。这时选「补弱」，新题改问引文是否在原文**开头**。不看提示，自己判断一次。
-
-[![复测改问原文的开头，答对后显示新题独立通过 1 次](docs/assets/v03/first-pass-1440.png)](docs/assets/v03/first-pass-1440.png)
-<p align="center"><sub>这次复测记为「新题独立通过 1 次」。还需要独立答对另一道已核验的新题。</sub></p>
-
-第 2 题答对了，仍显示「答对（不确定）」。录题时已经看过标准答案，这次作答不计入独立通过。手机上想单独试这道题，在「资料」里的「学习工具」选「按需组卷」，保留本章和考点，题数填 1 即可。
-
-<p align="center">
-  <a href="docs/assets/v03/chosen-360.png"><img src="docs/assets/v03/chosen-360.png" width="300" alt="手机作答页选中 B 的 4 倍，并标为不确定" /></a>
-  <a href="docs/assets/v03/result-360.png"><img src="docs/assets/v03/result-360.png" width="300" alt="手机交卷摘要显示答对 1 题，考点待独立验证" /></a>
-  <br />
-  <sub>同一道面积题，交卷前和交卷后。</sub>
-</p>
-
-回到「学习工具」里的「错题本与计划」，能看到第 1 题排在了当地时间的次日零点。复测答对新题后，原来的错题依然留在计划里。
-
-[![错题本列出了引文位置判断题和下一次复习时间](docs/assets/v03/book-1440.png)](docs/assets/v03/book-1440.png)
-<p align="center"><sub>到期可以直接开始复习，也可以把计划导出到手机日历。</sub></p>
-
-[复习间隔、看板和日历](docs/v0.3-study-guide.md#review)
+<picture>
+  <source media="(max-width: 540px)" srcset="docs/assets/v05/models-360.png" />
+  <img src="docs/assets/v05/models-1440.png" alt="两个模型服务卡片分别显示当前使用和切换使用" />
+</picture>
 
 </details>
 
-<a id="materials"></a>
+<a id="evidence"></a>
+## 架构亮点与实测基准
+
+Web 在浏览器里用 wa-sqlite 保存资料，原生端用 SQLite。学习进度由 LearningLedger 回放事件生成。需要跨端同步或服务端验算时，可接入 FastAPI 与 PostgreSQL。
+
+| 路径 | 观测结果 |
+| --- | --- |
+| [HLC 同步](docs/performance-benchmark.md) | 按混合逻辑时钟排序，[首份完整交卷](web/tests/sync.test.ts)胜出，迟到草稿无法覆盖。8/8 副本收敛，进程内合并 282,833 条输入/秒。 |
+| [千页资料旁保存单题草稿](docs/draft-benchmark.md) | P95 **3059.4ms → 12.5ms**。从整空间读写改成只读会话与草稿专用写入，每组 40 次。 |
+| [100 条 RAG 查询](docs/retrieval-evaluation.md) | 90 条正例，基线到 RRF + 11408 重排的 Hit@1 **72 → 84**，MRR@5 **0.8222 → 0.9639**。10 条库外问题中，误检 **2 → 7**。 |
+| [LangGraph 验算](docs/agent-workflow.md) | 确定性假模型的 3 个变式场景，首轮通过 1/3，首轮失败后自修复通过 **1/2（50%）**，另 1 个耗尽两次修复后转人工。 |
+| [后端压测](docs/performance-benchmark.md) | 1000 页合成 PDF 导入 26.42 秒，Python RSS 峰值 425.77 MiB。8 并发检索 P95 364.77 ms。 |
+
 ## 换成自己的讲义
 
 如果一道力学题怎么算都差一个负号，我会先把讲义里的受力图放大，在旁边的草稿纸上重新画一遍。有时只是把一个箭头看反了。手头有录课视频和字幕的话，还能搜到老师讲这张图的那句话，点一下就能重听。
@@ -144,6 +128,21 @@ sudo apt install \
 pnpm --dir web install --frozen-lockfile
 pnpm --dir web dev
 ```
+
+<details>
+<summary>复现 GitHub Pages 子路径与断网测试</summary>
+
+在仓库设置的 Pages 中选择 GitHub Actions。主分支更新 Web 后，[部署工作流](.github/workflows/pages.yml)会构建并上传站点。首次联网打开后，浏览器会缓存应用和样章。安装上面的依赖后，在仓库根目录用 PowerShell 执行以下命令。
+
+```powershell
+$env:VERAFOLIO_BASE = '/VeraFolio/'
+pnpm --dir web exec playwright install chromium
+pnpm --dir web build
+pnpm --dir web test:production -g 'project site|An optional offline chapter|An uncertain answer survives|Two accounts at the same URL'
+Remove-Item Env:VERAFOLIO_BASE
+```
+
+</details>
 
 Web 版把资料存在当前浏览器里。换浏览器或清理站点数据之前，记得[导出学习空间](#sync)。
 
