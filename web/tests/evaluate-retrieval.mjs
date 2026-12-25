@@ -169,6 +169,12 @@ async function remote(embedding, reranker) {
   }
 }
 
+function recall(row) {
+  if (!row.questionIds) return row.targets.filter(id => row.hits.includes(id)).length / row.targets.length
+  const recovered = new Set(row.hits.flatMap(id => questionsByWindow.get(id)))
+  return row.questionIds.filter(id => recovered.has(id)).length / row.questionIds.length
+}
+
 function summarize(rows) {
   const positive = rows.filter(row => row.targets.length)
   const negative = rows.filter(row => !row.targets.length)
@@ -176,7 +182,7 @@ function summarize(rows) {
   const times = rows.map(row => row.ms).sort((a, b) => a - b)
   return {
     n: rows.length, hit1: mean(row => row.rank === 1), hit5: mean(row => row.rank > 0),
-    recall5: mean(row => row.targets.filter(id => row.hits.includes(id)).length / row.targets.length),
+    recall5: mean(recall),
     mrr5: mean(row => row.rank ? 1 / row.rank : 0),
     empty: rows.filter(row => !row.hits.length).length / rows.length,
     falsePositive: negative.length ? negative.filter(row => row.hits.length).length / negative.length : null,
@@ -222,10 +228,12 @@ for (let start = 0; start < stream.length; start += 120) {
   if (end === stream.length) break
 }
 writeFileSync('spans.json', JSON.stringify({ spans, windows }, null, 2))
+const questionsByWindow = new Map(windows.map(win => [
+  win.id, spans.filter(({ middle }) => win.start <= middle && middle < win.end).map(span => span.id),
+]))
 const windowQueries = examCases.map(({ targets, ...item }) => ({
   ...item, questionIds: targets,
-  targets: windows.filter(win => spans.some(({ id, middle }) =>
-    targets.includes(id) && win.start <= middle && middle < win.end)).map(win => win.id),
+  targets: windows.filter(win => questionsByWindow.get(win.id).some(id => targets.includes(id))).map(win => win.id),
 }))
 assert(windowQueries.every(row => row.targets.length > 0))
 await run('window', index(windows), windowQueries, 'BM25')
