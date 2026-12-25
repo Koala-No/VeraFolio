@@ -33,6 +33,7 @@ export type SourceDocument = {
 export const stages = ['reading', 'parsing', 'extracting', 'chunking', 'indexing'] as const
 export type IngestionStage = typeof stages[number]
 export type Citation = {
+  citation_id?: number
   page_image?: string
   label?: string
   figure_hashes?: string[]

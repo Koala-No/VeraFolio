@@ -274,6 +274,23 @@ async def test_malformed_first_tool_delta_never_authorizes_failover(database_url
         assert [host for host, _ in calls] == ["first.test", "first.test"]
 
 
+async def test_closing_only_reasoning_tag_before_grounded_json(database_url):
+    responses = []
+    async with tutoring(database_url, responses) as (client, space, calls):
+        data = await preview(client, space)
+        answer = {"answer": "循环队列 [1]", "citations": [{"id": 1, "quote": data["passages"][0]["passage"]}]}
+        responses.append(chunks(
+            {"delta": {"content": "scratch</thin"}},
+            {"delta": {"content": "king>" + json.dumps(answer)}},
+        ))
+        frames = await send(client, space, data)
+        assert frames[-1][1]["metrics"]["status"] == "first_pass"
+        assert "scratch" not in str(frames) and len(calls) == 1
+        assert [d["text"] for e, d in frames if e == "delta"] == [answer["answer"]]
+        followup = await preview(client, space, context=frames[-1][1]["context"])
+        assert followup["history"][-1]["content"] == answer["answer"]
+
+
 async def test_only_disclosed_recent_history_is_replayed_and_revocation_clears_it(database_url):
     responses = [chunks({"delta": {"content": f"<think>secret</think>{i}<Thinking>secret</Thinking><think>hidden"}})
                  for i in range(6)]

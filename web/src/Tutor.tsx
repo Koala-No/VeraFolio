@@ -476,7 +476,7 @@ function TutorSession({ space, task, prefill, doubt, topic, draft, setDraft, con
 function CitedPassages({ citations }: { citations: Citation[] }) {
   const { t } = useLanguage()
   return citations.map((source, index) => <div key={index}>
-    <h3>{source.document} · {locator(t, source)}</h3>
+    <h3>{source.citation_id && `[${source.citation_id}] `}{source.document} · {locator(t, source)}</h3>
     <Figures citation={source} />
     <Reading citation={source} />
   </div>)
