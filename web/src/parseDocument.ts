@@ -233,7 +233,7 @@ type PdfImage = { width: number; height: number; bitmap?: ImageBitmap; data: Byt
 async function pdfTask(data: Bytes) {
   const { getDocument, GlobalWorkerOptions, OPS } = await import('pdfjs-dist')
   GlobalWorkerOptions.workerSrc = (await import('pdfjs-dist/build/pdf.worker.min.mjs?url')).default
-  const base = new URL(import.meta.env.DEV ? '/node_modules/pdfjs-dist/' : '/pdfjs/', document.baseURI).href
+  const base = new URL(import.meta.env.DEV ? '/node_modules/pdfjs-dist/' : import.meta.env.BASE_URL + 'pdfjs/', document.baseURI).href
   const task = getDocument({ data, stopAtErrors: true, isOffscreenCanvasSupported: true,
     cMapUrl: base + 'cmaps/', standardFontDataUrl: base + 'standard_fonts/', wasmUrl: base + 'wasm/' })
   return { task, OPS }

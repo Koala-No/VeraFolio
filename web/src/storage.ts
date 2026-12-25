@@ -74,7 +74,7 @@ export async function saveConnection(address: string, token: string) {
   sessionStorage.removeItem(sessionPrefix + server)
   if (token) sessionStorage.setItem(sessionPrefix + address, token)
   if (address === server) location.reload()
-  else location.replace('/')
+  else location.replace(import.meta.env.BASE_URL)
 }
 
 function draft<T>(key: IDBValidKey, value?: T | null) {

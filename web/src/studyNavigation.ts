@@ -30,7 +30,7 @@ export function observeVisits(history: RouterHistory) {
 }
 
 export function backToHome(history: RouterHistory) {
-  if (visits.get(history.location.state.__TSR_index - 1) !== '/') return false
+  if (visits.get(history.location.state.__TSR_index - 1) !== import.meta.env.BASE_URL) return false
   history.back()
   return true
 }
@@ -47,7 +47,7 @@ export function useStudyNavigation(spaceId: string, locked: boolean) {
     ? { path: `/${spaceId}/documents/${docId}/${view === 'media' ? 'media' : 'pages/' + page}`, quiz } : undefined
 
   function goStudy() {
-    const parent = router.buildLocation({ to: '/space/$spaceId', params: { spaceId } }).pathname
+    const parent = router.buildLocation({ to: '/space/$spaceId', params: { spaceId } }).publicHref
     const index = router.history.location.state.__TSR_index
     if (visits.get(index - 1) === parent) return router.history.back()
     if (tool && visits.get(index - 1) === parent + '/tools' && visits.get(index - 2) === parent)
@@ -56,7 +56,7 @@ export function useStudyNavigation(spaceId: string, locked: boolean) {
   }
   function closeTask() {
     if (!tool) return goStudy()
-    const parent = router.buildLocation({ to: '/space/$spaceId/tools', params: { spaceId } }).pathname
+    const parent = router.buildLocation({ to: '/space/$spaceId/tools', params: { spaceId } }).publicHref
     if (visits.get(router.history.location.state.__TSR_index - 1) === parent) return router.history.back()
     void navigate({ to: '/space/$spaceId/tools', params: { spaceId }, resetScroll: false })
   }

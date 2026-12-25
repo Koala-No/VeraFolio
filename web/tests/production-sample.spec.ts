@@ -5,7 +5,7 @@ test('An uncertain answer survives a round trip home and opens in next-day revie
   const button = (name:string) => page.getByRole('button',{name,exact:true})
   const home = page.getByRole('link',{name:'返回首页'})
   await page.clock.setFixedTime(new Date(2031,3,19,10))
-  await page.goto('/')
+  await page.goto(process.env.VERAFOLIO_BASE ?? '/')
   await button('体验 408 样章').click()
   await page.getByRole('radio').nth(1).check()
   await button('不确定').click()
@@ -38,7 +38,7 @@ test('An uncertain answer survives a round trip home and opens in next-day revie
 })
 
 test('An offline learning request suggests a pack and preserves edits when switching subjects', async ({page}) => {
-  await page.goto('/')
+  await page.goto(process.env.VERAFOLIO_BASE ?? '/')
   const ask = page.getByRole('textbox', {name:'输入问题'})
   await ask.fill('我要学习11408')
   await ask.press('Enter')
@@ -60,9 +60,10 @@ test('An offline learning request suggests a pack and preserves edits when switc
 
 test('An optional offline chapter teaches queue wraparound and reopens both independent attempts', async ({ page, context }, info) => {
   const button = (name: string) => page.getByRole('button', { name, exact: true })
-  await page.goto('/')
+  await page.goto(process.env.VERAFOLIO_BASE ?? '/')
   const start = button('体验 408 样章')
   await expect(start).toBeVisible()
+  await page.waitForFunction(() => !!navigator.serviceWorker.controller)
   await context.setOffline(true)
   await start.click()
   const questions = page.getByRole('article').locator('legend')
@@ -72,6 +73,7 @@ test('An optional offline chapter teaches queue wraparound and reopens both inde
   await page.getByRole('radio').nth(1).check()
   await button('不确定').click()
   await expect(page.getByLabel('批量作答')).toHaveValue('B?')
+  await page.screenshot({ path: info.outputPath('sample-quiz.png') })
   await button('确认交卷').click()
   await expect(page.getByRole('region', {name:'交卷摘要'})).toBeVisible()
   await openPane(page, '学习主区')
@@ -93,8 +95,9 @@ test('An optional offline chapter teaches queue wraparound and reopens both inde
   await expect(practice).toContainText('暂时掌握')
   await button('返回逐题回顾').click()
   await expect(review).toBeVisible()
-  await context.setOffline(false)
+  expect(new URL(page.url()).pathname.startsWith((process.env.VERAFOLIO_BASE ?? '/') + 'space/')).toBe(true)
   await page.reload()
+  await context.setOffline(false)
   await openPane(page, '学习主区')
   await expect(review).toContainText('答对（不确定）')
   await review.getByText('展开两次独立正确记录').click()

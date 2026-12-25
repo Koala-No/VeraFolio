@@ -43,7 +43,7 @@ const tools = createRoute({ getParentRoute: () => study, path: 'tools' })
 const toolList = createRoute({ getParentRoute: () => tools, path: '/' })
 const tool = createRoute({ getParentRoute: () => tools, path: '$tool' })
 
-const router = createRouter({ routeTree: root.addChildren([
+const router = createRouter({ basepath: import.meta.env.BASE_URL, routeTree: root.addChildren([
   library.addChildren([home, chat, spaces, sources]),
   study.addChildren([reading, documentPage, tools.addChildren([toolList, tool])]),
 ]) })
@@ -87,7 +87,7 @@ createRoot(document.getElementById('root')!).render(
 
 if (import.meta.env.PROD && webOrigin && !server && window.isSecureContext && 'serviceWorker' in navigator) {
   function installOffline() {
-    if (navigator.onLine) void navigator.serviceWorker.register('/offline.js', { updateViaCache: 'none' })
+    if (navigator.onLine) void navigator.serviceWorker.register(import.meta.env.BASE_URL + 'offline.js', { updateViaCache: 'none' })
       .catch(error => {
         if (!(error instanceof DOMException || error instanceof TypeError)) throw error
         console.warn('Offline installation failed. Retrying when back online.')
