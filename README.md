@@ -61,7 +61,7 @@ Web 在浏览器里用 wa-sqlite 保存资料，原生端用 SQLite。学习进�
 | [HLC 同步](docs/performance-benchmark.md) | 按混合逻辑时钟排序，[首份完整交卷](web/tests/sync.test.ts)胜出，迟到草稿无法覆盖。8/8 副本收敛，进程内合并 282,833 条输入/秒。 |
 | [千页资料旁保存单题草稿](docs/draft-benchmark.md) | P95 **3059.4ms → 12.5ms**。从整空间读写改成只读会话与草稿专用写入，每组 40 次。 |
 | [100 条 RAG 查询](docs/retrieval-evaluation.md) | 90 条正例，基线到 RRF + 11408 重排的 Hit@1 **72 → 84**，MRR@5 **0.8222 → 0.9639**。10 条库外问题中，误检 **2 → 7**。 |
-| [LangGraph 验算](docs/agent-workflow.md) | 确定性假模型的 3 个变式场景，首轮通过 1/3，首轮失败后自修复通过 **1/2（50%）**，另 1 个耗尽两次修复后转人工。 |
+| [LangGraph 验算](docs/agent-workflow.md) | 确定性假模型的 4 个中英文变式场景，首轮通过 2/4，首轮失败后自修复通过 **1/2（50%）**，另 1 个耗尽两次修复后转人工。 |
 | [后端压测](docs/performance-benchmark.md) | 1000 页合成 PDF 导入 26.42 秒，Python RSS 峰值 425.77 MiB。8 并发检索 P95 364.77 ms。 |
 
 ## 换成自己的讲义
