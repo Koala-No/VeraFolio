@@ -1,83 +1,55 @@
-<h1 align="center"><img src="docs/assets/readme/study.svg" width="100%" alt="VeraFolio · 知隅。答对了，也能打个问号。用讲义出题，回原文查错，换道新题再练。" /></h1>
+# VeraFolio · 知隅
 
-在 B 和 C 之间犹豫了半天，最后蒙对了 B。第二天想再做一遍，翻开错题本，偏偏找不到那道题。
+**[在线体验 Web 版](https://koala-no.github.io/VeraFolio/)** （90 秒 408 样章，无需注册和 API Key） · **[下载桌面/移动端安装包](#downloads)**
 
-我做 **VeraFolio · 知隅**，最初就想让答题卡认得 `B?` 这种写法。哪怕 B 是正确答案，那个问号也得留下来。
+知隅是给自学和备考用的本地学习工作台。把讲义、题库和手写笔记放在同一个空间，做题后可以翻回原文。选对了却没把握？在答题卡写下 `B?`，明天还能找到这道题。
 
-知隅把讲义、手写批注和练习放进了一个离线学习工作台。从题目就能翻回原文，省得在几百页的 PDF 里找当初画过线的那一页。
+[试做循环队列](#lesson) · [架构与实测](#benchmarks) · [导入讲义](#materials) · [11408 题库](#bank) · [数据与同步](#privacy) · [开发文档](#development)
 
-<p align="center">
-  <strong><a href="https://github.com/Koala-No/VeraFolio/releases/download/v0.5.0/VeraFolio_0.5.0_x64-setup.exe">下载 Windows 版</a></strong> ·
-  <a href="#downloads">其他平台</a> · <a href="#lesson">试做两题</a>
-</p>
-
-<p align="center">
-  <picture>
-    <source media="(max-width: 540px)" srcset="docs/assets/v03/result-360.png" />
-    <img src="docs/assets/v03/graded-1440.png" alt="面积题选对了 B，逐题回顾显示「答对（不确定）」，考点仍待独立验证" />
-  </picture>
-  <br />
-  <sub>面积题选对了 B，交卷后仍然能看到「不确定」。<a href="docs/assets/v03/graded-1440.png">看桌面原图</a> · <a href="docs/assets/v03/result-360.png">看手机原图</a></sub>
-</p>
+![玻璃主题首页，点击「体验 408 样章」即可离线做题](docs/assets/v05/home-1440.png)
 
 <a id="lesson"></a>
-## 选对了 B，为什么还要再练？
+## 90 秒试做一道循环队列题
 
-图里这道题，正方形的边长从 3 厘米变成 6 厘米，面积变成原来的 4 倍。看过一遍答案，很容易记住选 B。要是反过来问，**面积变成原来的 9 倍，边长呢？**
+打开首页，点「体验 408 样章」。数组长度为 8，`front` 指向队首 6，`rear` 指向下一次写入的位置 1。队列里有几个元素？
 
-把 9 个小正方形排成三行三列，就能看出边长变成了原来的 3 倍。这才是我复习时想弄明白的地方。所以知隅会单独记录你独立答对了几道新题，反复做对原题不会增加这个次数。
+1. 选 **B · 3**，点「不确定」。答题卡显示 `B?`，离开再回来仍能接着答。
+2. 点「确认交卷」。逐题回顾会显示「答对（不确定）」。顺着回绕图数一遍，元素占用下标 6、7、0，下标 1 还空着。
+3. 点「补弱」，独立完成第一道变式，再点「练习新题」。两道不同的变式都独立做对后，考点显示「暂时掌握」。
+4. **第二天**回首页，点「复习 1 题」。原题的「蒙对待验」记录会让你再回忆一次。
+
+<picture>
+  <source media="(max-width: 540px)" srcset="docs/assets/v05/wrap-360.png" />
+  <img src="docs/assets/v05/wrap-1440.png" alt="交卷后查看回绕图，队列从 6 经 7 回到 0，rear 在 1" />
+</picture>
 
 <details>
-<summary>展开图文示例，用两句话做一次小测</summary>
+<summary>查看桌面答题卡、手机单栏和空间切换器</summary>
 
-### 准备一小段讲义
+![桌面闭卷作答，右栏答题卡已记下 B 和问号](docs/assets/v05/quiz-1440.png)
 
-第一次打开知隅，资料库是空的。新建一个“数学”空间，章节填“正方形的面积”。在「导入资料」的「粘贴文字」里，把下面这段存为“面积与边长”。
+手机上在「学习」与「解析」之间切换。点图片可看原图。
 
-> 正方形的面积等于边长的平方。边长由 3 厘米变成 6 厘米，面积由 9 平方厘米变成 36 平方厘米。
+<a href="docs/assets/v05/quiz-360.png"><img src="docs/assets/v05/quiz-360.png" width="260" alt="手机选择 B 并标记不确定" /></a>
+<a href="docs/assets/v05/wrap-360.png"><img src="docs/assets/v05/wrap-360.png" width="260" alt="手机逐题回顾中展示队首、队尾与回绕路径" /></a>
 
-在「查看原文出处」里核对数字和资料名，然后从「学习」打开「从本页录入试题」。保留单选题，题干填“正方形的边长变为原来的 2 倍，面积变为原来的几倍？”下面四个选项可以直接粘贴。
-
-```text
-2 倍
-4 倍
-6 倍
-8 倍
-```
-
-36 ÷ 9 = 4，所以标准答案选 B。勾选「我已核对题目、答案和出处」后确认录入。
-
-### 试试 `√,B?`
-
-切到「直接测」。第 1 题让你判断一段引文是否在原文结尾，第 2 题就是刚录入的面积题。选 B 后点「不确定」，也可以在「批量作答」中填 `√,B?`，再确认交卷。
-
-[![批量答题卡里，第一题选了对勾，第二题选了 B 并标记不确定](docs/assets/v03/batch-1440.png)](docs/assets/v03/batch-1440.png)
-<p align="center"><sub>图里的引文在开头。这里故意选错第 1 题，看看知隅怎么安排复习。</sub></p>
-
-### 两道题，交卷后各去了哪里？
-
-第 1 题答错了。在「逐题回顾」里点「回到原文」，对照第一句和最后一句。这时选「补弱」，新题改问引文是否在原文**开头**。不看提示，自己判断一次。
-
-[![复测改问原文的开头，答对后显示新题独立通过 1 次](docs/assets/v03/first-pass-1440.png)](docs/assets/v03/first-pass-1440.png)
-<p align="center"><sub>这次复测记为「新题独立通过 1 次」。还需要独立答对另一道已核验的新题。</sub></p>
-
-第 2 题答对了，仍显示「答对（不确定）」。录题时已经看过标准答案，这次作答不计入独立通过。手机上想单独试这道题，在「资料」里的「学习工具」选「按需组卷」，保留本章和考点，题数填 1 即可。
-
-<p align="center">
-  <a href="docs/assets/v03/chosen-360.png"><img src="docs/assets/v03/chosen-360.png" width="300" alt="手机作答页选中 B 的 4 倍，并标为不确定" /></a>
-  <a href="docs/assets/v03/result-360.png"><img src="docs/assets/v03/result-360.png" width="300" alt="手机交卷摘要显示答对 1 题，考点待独立验证" /></a>
-  <br />
-  <sub>同一道面积题，交卷前和交卷后。</sub>
-</p>
-
-回到「学习工具」里的「错题本与计划」，能看到第 1 题排在了当地时间的次日零点。复测答对新题后，原来的错题依然留在计划里。
-
-[![错题本列出了引文位置判断题和下一次复习时间](docs/assets/v03/book-1440.png)](docs/assets/v03/book-1440.png)
-<p align="center"><sub>到期可以直接开始复习，也可以把计划导出到手机日历。</sub></p>
-
-[复习间隔、看板和日历](docs/v0.3-study-guide.md#review)
+![学习空间顶部展开圆角下拉框，可输入关键词筛选空间](docs/assets/v05/spaces-1440.png)
 
 </details>
+
+<a id="benchmarks"></a>
+## 架构亮点与实测基准
+
+Web 版用 wa-sqlite 在浏览器保存资料，桌面和 Android 版用原生 SQLite。样章在本机完成判分与复习。可选的 Python Hub 提供 PostgreSQL 混合检索、模型答疑和变式验算。下表区分浏览器、离线评测脚本与 Hub 的测量范围。
+
+| 环节 | 实测结果与复现入口 |
+| --- | --- |
+| [HLC 整卷冲突](web/tests/sync.test.ts) | 两台设备交错提交时，按混合逻辑时钟排序，保留首份完整交卷。迟到草稿无法覆盖交卷。 |
+| [浏览器草稿](docs/draft-benchmark.md) | 附带 1000 页资料，单题保存 P95 从 3059.4 ms 降至 12.5 ms，每组 40 次。 |
+| [100 条 RAG 消融](docs/retrieval-evaluation.md) | v0.3.1 到 RRF + 11408 轻排，库内 Hit@1 从 68/90 升到 80/90，MRR@5 从 0.7972 升到 0.9444。库外误检从 1/10 升到 8/10。 |
+| [整题切分](docs/retrieval-evaluation.md#切分对照) | 题干完整率从 107/160 升到 160/160。63 条纯真题查询中，首位命中从 55 升到 58。 |
+| [LangGraph 验算与修复](docs/agent-workflow.md) | 6 个固定假模型场景，1 个首轮通过。5 个失败样本中修复成功 3 个（60%），其余 2 个显示「待人工核验」。 |
+| [Hub 压测](docs/performance-benchmark.md) | Windows 11 导入千页文本 PDF 用时 3.10 秒，峰值 RSS 265.89 MiB。4 路并发检索 P95 为 177.20 ms，4 设备事件合并每秒 295424 条。 |
 
 <a id="materials"></a>
 ## 换成自己的讲义
@@ -91,7 +63,7 @@
 <details>
 <summary>能导入哪些资料？</summary>
 
-支持 PDF、DOCX、PPTX、XLSX、Markdown、EPUB、XMind、MM、OPML、PNG、JPEG 和 WebP。扫描页可以在本机做中英文 OCR。闪卡可以导出为 Anki `.apkg` 或 TSV，复习计划可以导出为 `.ics` 日历。
+支持 PDF、DOCX、PPTX、XLSX、TXT、Markdown、EPUB、XMind、MM、OPML、PNG、JPEG 和 WebP。扫描页可以在本机做中英文 OCR。闪卡可以导出为 Anki `.apkg` 或 TSV，复习计划可以导出为 `.ics` 日历。
 
 如果教材后面附着答案，可以把这些页排除在学习范围外。独立模式会隐藏相关试题，恢复页面后能再看作答。服务端空间会清除对应题目内容，交过卷的题会显示「题源已删除」。
 
@@ -136,6 +108,8 @@ sudo apt install \
 <a id="web"></a>
 ### 运行 Web 版
 
+[在线版](https://koala-no.github.io/VeraFolio/)首次打开时请保持联网，等待浏览器缓存资源。主分支更新 Web 代码时，[Pages 工作流](.github/workflows/pages.yml)会构建、测试并部署到仓库子路径。
+
 有自己的站点，可以把[网页版部署包](https://github.com/Koala-No/VeraFolio/releases/download/v0.5.0/VeraFolio_0.5.0_web.zip)解压到 HTTPS 站点根目录。更新时保留原来的域名和端口，浏览器就能接着用原来的资料库。
 
 有 Node.js 24 和 [pnpm 12.15.0](web/package.json) 的话，在源码根目录跑下面两行就能打开[本地工作台](http://127.0.0.1:5173/)。第一次需要联网安装[依赖](web/pnpm-lock.yaml)，以后只用第二行。
@@ -153,7 +127,11 @@ Web 版把资料存在当前浏览器里。换浏览器或清理站点数据之�
 资料和学习进度默认存在本机，断网也能接着做昨天的题。想让 AI 看看某一步推导，可以[接入自己的模型](docs/setup.md#models)，把那一步拍下来，和问题一起发给它。
 
 <details>
-<summary>哪些功能会联网？</summary>
+<summary>如何选择模型？哪些功能会联网？</summary>
+
+首页点「模型设置」，选择服务商预设或填写兼容地址，输入密钥和模型名，测试连接后保存。可为同一服务地址配置多个账号。
+
+![模型设置中的服务商预设卡片与连接测试表单](docs/assets/v05/models-1440.png)
 
 点发送或按 Enter，问题、这次附的图片和近期对话就会交给所选模型。在讲义里追问还会带上相关原文和资料清单。想先核对内容，在首页点输入框的「+ → 预览外发」，在学习空间点追问框旁的预览按钮。[了解模型、联网与用量](docs/v0.3-study-guide.md#models)。
 
