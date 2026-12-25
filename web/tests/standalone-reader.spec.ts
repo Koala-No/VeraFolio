@@ -184,6 +184,24 @@ test('the first keyboard size change moves one pixel from the current reading si
   await expect(text).toHaveCSS('font-size', size + 'px')
 })
 
+test('unsent tutor questions survive reload and stay in their own space', async ({ page }) => {
+  await page.goto('/')
+  await openPane(page, '学习主区')
+  const question = page.getByLabel('向 AI 追问')
+  await question.fill('栈与队列')
+  await newSpace(page)
+  await openPane(page, '学习主区')
+  await expect(question).toHaveValue('')
+  await question.fill('潮汐与月球')
+  await page.reload()
+  await openPane(page, '学习主区')
+  await expect(question).toHaveValue('潮汐与月球')
+  await question.clear()
+  await page.reload()
+  await openPane(page, '学习主区')
+  await expect(question).toHaveValue('')
+})
+
 test('a missing source gives the tutor a localized next step and keeps the question private', async ({ page }) => {
   const requests: string[] = []
   await page.route('https://reader.invalid/**', route => {
