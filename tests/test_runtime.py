@@ -172,7 +172,7 @@ async def test_reasoning_exhaustion_on_last_continuation_never_switches_provider
     async with tutoring(database_url, replies, backups=[SECOND], recovery="prompt") as (client, space, calls):
         frames = await send(client, space, await preview(client, space), 0)
         assert [host for host, _ in calls] == ["first.test"] * 3
-        assert [d["text"] for e, d in frames if e == "delta"] == ["one", "two"]
+        assert not any(e == "delta" for e, _ in frames)
         assert frames[-1][0] == "error" and "推理" in frames[-1][1]["text"]
 
 
@@ -223,7 +223,10 @@ async def test_stream_previews_complete_questions_but_never_dispatches_a_partial
         for complete in (True, False):
             frames = await send(client, space, data)
             drafts = [d["questions"] for e, d in frames if e == "ask_user_draft"]
-            assert drafts[0] == [first]
+            if complete:
+                assert drafts[0] == [first]
+            else:
+                assert not drafts
             assert sum(e == "ask_user" for e, _ in frames) == int(complete)
             assert frames[-1][0] == ("done" if complete else "error")
         assert len(calls) == 2

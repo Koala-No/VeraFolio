@@ -230,7 +230,8 @@ async def test_explicit_space_consent_streams_a_grounded_answer_and_can_be_revok
         assert result.headers["content-type"].startswith("text/event-stream")
         frames = events(result)
         assert "".join(d["text"] for e, d in frames if e == "delta") == "根据原文，指数极限趋于零"
-        assert frames[-1] == ("done", {"kind": "answer", "citations": preview.json()["passages"]})
+        assert frames[-1][0] == "done" and frames[-1][1]["kind"] == "answer"
+        assert frames[-1][1]["citations"] == preview.json()["passages"]
         assert (await client.get(url)).json()["outbound_consent"]
         assert not (await client.get(other)).json()["outbound_consent"]
         assert (await client.delete(url + "/tutor/consent")).status_code == 204
@@ -244,7 +245,7 @@ async def test_interrupted_answer_retries_only_the_failed_step(database_url):
         preview = await client.post(url + "/tutor/preview", json={"query": "指数极限"})
         body = {"token": preview.json()["token"], "confirm": True}
         failed = events(await client.post(url + "/tutor/stream", json=body))
-        assert any(event == "delta" for event, _ in failed)
+        assert not any(event == "delta" for event, _ in failed)
         assert failed[-1] == ("error", {"text": "模型服务中断，请重试。"})
         retried = events(await client.post(url + "/tutor/stream", json=body))
         assert retried[-1][0] == "done"
@@ -440,30 +441,52 @@ async def test_sample_can_tutor_from_its_own_handout_but_empty_spaces_cannot(dat
         assert unknown.status_code == 409 and "当前资料无法确认" in unknown.text
 
 
+class ArithmeticModel(DeterministicFakeLLM):
+    async def stream(self, question, passages, model, manifest):
+        prompt = "首项为 7，公差为 3，第二项是多少？"
+        script, answer = "print(7+3)", "10"
+        if question.topic == "循环队列长度":
+            tail = "指向队尾元素" in passages[0]
+            target = "队尾元素" if tail else "下一写入位"
+            prompt = f"数组长 15，front = 12，rear = 2，指向{target}。队列长度？"
+            script, answer = ("print((2-12+1+15)%15)", "6") if tail else ("print((2-12+15)%15)", "5")
+        yield json.dumps({
+            "prompt": prompt, "script": script, "answer": "B",
+            "options": [passages[0], answer, "2", "3"],
+            "hints": ["先看条件。", "代入公式。"], "explanation": "按公式计算。",
+        })
+
+
+def arithmetic_client(database_url):
+    return workbench_client(
+        database_url, llm=ArithmeticModel(), sandbox=LocalDeterministicSandboxAdapter()
+    )
+
+
 async def test_personal_page_generates_private_practice_with_hints_and_its_own_citation(
     database_url,
 ):
-    async with workbench_client(database_url, llm=DeterministicFakeLLM()) as client:
-        url, _ = await notes(client)
+    async with arithmetic_client(database_url) as client:
+        url, _ = await notes(client, "等差数列")
         topic = (await client.get(url)).json()["cards"][0]["topic"]
         preview = await client.post(url + "/tutor/preview", json={"topic": topic})
         assert preview.status_code == 200
-        assert [p["passage"] for p in preview.json()["passages"]] == ["数列\n指数极限趋于零"]
+        assert [p["passage"] for p in preview.json()["passages"]] == ["数列\n等差数列"]
         body = {"token": preview.json()["token"], "confirm": True}
         stream = events(await client.post(url + "/tutor/stream", json=body))
         assert [e for e, _ in stream] == ["done"]
         assert stream[-1][1]["kind"] == "variant"
         card = (await client.get(url)).json()["practice"]
-        assert card["topic"] == topic and card["verification_status"] == "unverified"
+        assert card["topic"] == topic and card["verification_status"] == "rule_verified"
         assert card["provenance"] == "ai_generated" and card["hints"] == []
         token = {"practice_token": card["batch_token"]}
         hint = await client.patch(url, json={**token, "hint": 1})
         assert len(hint.json()["practice"]["hints"]) == 1
         graded = await client.patch(url, json={**token, "response": "A"})
         result = graded.json()["practice"]
-        assert result["attempt"]["correct"] is None and result["attempt"]["hints_used"] == 1
+        assert result["attempt"]["correct"] is False and result["attempt"]["hints_used"] == 1
         assert result["feedback"]["citation"] == preview.json()["passages"][0]
-        assert result["feedback"]["answer"] == "A"
+        assert result["feedback"]["answer"] == "B"
         assert (await client.get(url)).json()["practice"] == result
 
 
@@ -475,9 +498,9 @@ async def generate(client, url, topic):
 
 
 async def test_delete_history_leaves_another_spaces_completed_practice_available(database_url):
-    async with workbench_client(database_url, llm=DeterministicFakeLLM()) as client:
-        first, _ = await notes(client)
-        other, _ = await notes(client)
+    async with arithmetic_client(database_url) as client:
+        first, _ = await notes(client, "等差数列")
+        other, _ = await notes(client, "等差数列")
         for url in (first, other):
             topic = (await client.get(url)).json()["cards"][0]["topic"]
             await generate(client, url, topic)
@@ -494,8 +517,8 @@ async def test_delete_history_leaves_another_spaces_completed_practice_available
 async def test_pending_page_practice_cannot_be_overwritten_or_swapped_across_documents(
     database_url,
 ):
-    async with workbench_client(database_url, llm=DeterministicFakeLLM()) as client:
-        url, _ = await notes(client)
+    async with arithmetic_client(database_url) as client:
+        url, _ = await notes(client, "等差数列旧讲义")
         await client.post(url + "/documents", json={"name": "笔记", "text": "数列\n等差数列"})
         topic = (await client.get(url)).json()["cards"][1]["topic"]
         await client.patch(url, json={"position": 1})
@@ -560,16 +583,21 @@ async def test_structured_generation_sends_only_approved_fields_and_checks_the_k
         url, _ = await notes(client, "等差数列每一项都由前一项加上公差得到。")
         topic = (await client.get(url)).json()["cards"][0]["topic"]
         frames = await generate(client, url, topic)
-        assert frames[-1][0] == "done" and "print" not in str(frames)
+        assert "print" not in str(frames)
         assert json.loads(outbound[0]["messages"][-1]["content"]) == {
             "考点": topic,
-            "原文": ["数列\n等差数列每一项都由前一项加上公差得到。"],
+            "passages": ["数列\n等差数列每一项都由前一项加上公差得到。"],
         }
         card = (await client.get(url)).json()["practice"]
+        if status == "unverified":
+            assert frames[-1][0] == "error" and card is None
+            assert len(outbound) == 3 and "题干" in outbound[-1]["messages"][0]["content"]
+            return
+        assert frames[-1][0] == "done"
         assert card["verification_status"] == status
         answer = {"practice_token": card["batch_token"], "response": "B"}
         result = (await client.patch(url, json=answer)).json()["practice"]
-        assert result["attempt"]["correct"] is (True if status == "rule_verified" else None)
+        assert result["attempt"]["correct"] is True
         assert (await generate(client, url, topic))[-1][0] == "error"
         assert (await client.get(url)).json()["practice"] == result
         paused = (await client.patch(url, json={"pause_practice": card["batch_token"]})).json()
@@ -578,21 +606,18 @@ async def test_structured_generation_sends_only_approved_fields_and_checks_the_k
         assert record["attempt"] == result["attempt"]
         assert record["feedback"]["citation"] == result["feedback"]["citation"]
         summary = paused["personal_summary"]
-        if status == "rule_verified":
-            assert summary["mastery"][topic] == "verified_once"
-            assert summary["evidence"][topic] == [result["attempt"]]
-            dispute = {
-                "batch_token": card["batch_token"],
-                "question_id": card["id"],
-                "disputed": True,
-            }
-            held = (await client.patch(url, json=dispute)).json()
-            assert held["personal_history"][0]["feedback"]["disputed"]
-            assert topic not in held["personal_summary"]["evidence"]
-            withdraw = (await client.patch(url, json={**dispute, "disputed": False})).json()
-            assert withdraw["personal_summary"] == summary
-        else:
-            assert summary["mastery"][topic] == "unverified" and not summary["evidence"]
+        assert summary["mastery"][topic] == "verified_once"
+        assert summary["evidence"][topic] == [result["attempt"]]
+        dispute = {
+            "batch_token": card["batch_token"],
+            "question_id": card["id"],
+            "disputed": True,
+        }
+        held = (await client.patch(url, json=dispute)).json()
+        assert held["personal_history"][0]["feedback"]["disputed"]
+        assert topic not in held["personal_summary"]["evidence"]
+        withdraw = (await client.patch(url, json={**dispute, "disputed": False})).json()
+        assert withdraw["personal_summary"] == summary
         await client.request("DELETE", url + "/history", json={"confirm": True})
         assert not (await client.get(url)).json()["personal_history"]
 
@@ -702,7 +727,7 @@ async def exhaust_pool(client, url, topic):
 
 
 async def test_unfinished_generated_variant_is_not_unseen_after_restarting_a_quiz(database_url):
-    async with workbench_client(database_url, llm=DeterministicFakeLLM()) as client:
+    async with arithmetic_client(database_url) as client:
         url = "/api/spaces/" + (await client.get("/api/spaces")).json()[0]["id"]
         topic = "循环队列长度"
         await exhaust_pool(client, url, topic)
@@ -760,8 +785,14 @@ async def test_only_a_rule_derived_from_the_prompt_can_verify_generated_answers(
         url = "/api/spaces/" + (await client.get("/api/spaces")).json()[0]["id"]
         topic = "循环队列长度"
         await exhaust_pool(client, url, topic)
-        assert (await generate(client, url, topic))[-1][0] == "done"
+        previous = (await client.get(url)).json()["practice"]
+        frames = await generate(client, url, topic)
         card = (await client.get(url)).json()["practice"]
+        if status == "unverified":
+            assert frames[-1][0] == "error" and card == previous
+            assert "待人工核验" in frames[-1][1]["text"]
+            return
+        assert frames[-1][0] == "done"
         assert card["verification_status"] == status
         response = {"practice_token": card["batch_token"], "response": answer}
         result = (await client.patch(url, json=response)).json()["result"]
@@ -780,7 +811,7 @@ async def test_loopback_provider_only_fills_an_exhausted_pool_and_invalid_json_c
         "hints": ["从队头开始数。", "队头到数组末尾有三格。"],
         "explanation": "尾部和头部各占三格。",
     }
-    responses = iter([{"verification_status": "rule_verified", "answer": "B"}, proposal])
+    responses = iter([{"verification_status": "rule_verified", "answer": "B"}] * 3 + [proposal])
 
     @provider.post("/chat/completions")
     async def complete(body: dict):
@@ -805,7 +836,7 @@ async def test_loopback_provider_only_fills_an_exhausted_pool_and_invalid_json_c
         await exhaust_pool(client, url, topic)
         before = (await client.get(url)).json()
         failed = await generate(client, url, topic)
-        assert failed[-1][0] == "error" and "待补题" in failed[-1][1]["text"]
+        assert failed[-1][0] == "error" and "待人工核验" in failed[-1][1]["text"]
         assert (await client.get(url)).json()["practice"] == before["practice"]
         done = await generate(client, url, topic)
         assert done[-1][0] == "done" and "print" not in str(done)
@@ -821,8 +852,8 @@ async def test_loopback_provider_only_fills_an_exhausted_pool_and_invalid_json_c
 
 
 async def test_excluding_then_reenabling_a_page_never_restores_generated_material(database_url):
-    async with workbench_client(database_url, llm=DeterministicFakeLLM()) as client:
-        url, doc = await notes(client, "私密资料")
+    async with arithmetic_client(database_url) as client:
+        url, doc = await notes(client, "等差数列私密资料")
         topic = (await client.get(url)).json()["cards"][0]["topic"]
         await generate(client, url, topic)
         card = (await client.get(url)).json()["practice"]
@@ -840,22 +871,22 @@ async def test_excluding_then_reenabling_a_page_never_restores_generated_materia
 
 
 async def test_deleted_page_history_does_not_reject_a_new_source_with_the_same_name(database_url):
-    async with workbench_client(database_url, llm=DeterministicFakeLLM()) as client:
-        url, doc = await notes(client, "等差数列")
+    async with arithmetic_client(database_url) as client:
+        url, doc = await notes(client, "等差数列旧讲义")
         topic = (await client.get(url)).json()["cards"][0]["topic"]
         await generate(client, url, topic)
         card = (await client.get(url)).json()["practice"]
         await client.patch(url, json={"practice_token": card["batch_token"], "response": "A"})
         assert (await client.delete(doc)).status_code == 204
-        await client.post(url + "/documents", json={"name": "讲义", "text": "数列\n等比数列"})
+        await client.post(url + "/documents", json={"name": "讲义", "text": "数列\n等差数列新讲义"})
         assert (await generate(client, url, topic))[-1][0] == "done"
         state = (await client.get(url)).json()
-        assert "等比数列" in str(state["practice"]) and "等差数列" not in str(state)
+        assert "新讲义" in str(state["practice"]) and "旧讲义" not in str(state)
 
 
 async def test_pause_after_an_exclusion_targets_the_visible_fallback_page(database_url):
-    async with workbench_client(database_url, llm=DeterministicFakeLLM()) as client:
-        url, doc = await notes(client, "第一段\n\n第二段")
+    async with arithmetic_client(database_url) as client:
+        url, doc = await notes(client, "等差数列第一段\n\n第二段")
         topic = (await client.get(url)).json()["cards"][0]["topic"]
         await generate(client, url, topic)
         await client.patch(url, json={"position": 1})
@@ -870,9 +901,9 @@ async def test_pause_after_an_exclusion_targets_the_visible_fallback_page(databa
 async def test_equal_titles_within_one_space_never_reuse_another_pages_pending_variant(
     database_url,
 ):
-    async with workbench_client(database_url, llm=DeterministicFakeLLM()) as client:
-        url, _ = await notes(client, "第一份原文")
-        await client.post(url + "/documents", json={"name": "讲义", "text": "数列\n第二份原文"})
+    async with arithmetic_client(database_url) as client:
+        url, _ = await notes(client, "等差数列第一份原文")
+        await client.post(url + "/documents", json={"name": "讲义", "text": "数列\n等差数列第二份原文"})
         a, b = (await client.get(url)).json()["cards"]
         await client.patch(url, json={"position": 1})
         await generate(client, url, b["topic"])
@@ -923,7 +954,7 @@ async def test_sqlalchemy_database_url_reopens_the_existing_workbench_and_draft(
 async def test_generated_retests_follow_the_confirmed_convention_and_suspend_when_switched(
     database_url,
 ):
-    async with workbench_client(database_url, llm=DeterministicFakeLLM()) as client:
+    async with arithmetic_client(database_url) as client:
         url = "/api/spaces/" + (await client.get("/api/spaces")).json()[0]["id"]
         topic = "循环队列长度"
         await exhaust_pool(client, url, topic)
@@ -976,8 +1007,8 @@ async def test_rear_follow_ups_require_the_active_source_in_the_current_scope(da
 async def test_an_open_private_variant_cannot_be_graded_with_a_conflicting_definition(
     database_url, prefix
 ):
-    async with workbench_client(database_url, llm=DeterministicFakeLLM()) as client:
-        url, _ = await notes(client, prefix + "rear 指向队尾元素。")
+    async with arithmetic_client(database_url) as client:
+        url, _ = await notes(client, "等差数列\n" + prefix + "rear 指向队尾元素。")
         topic = (await client.get(url)).json()["cards"][0]["topic"]
         await generate(client, url, topic)
         card = (await client.get(url)).json()["practice"]

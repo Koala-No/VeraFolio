@@ -6,6 +6,7 @@ import re
 import sqlite3
 from collections import OrderedDict
 from contextlib import closing
+from inspect import signature
 from io import BytesIO
 from time import monotonic
 from typing import Annotated, Literal
@@ -49,7 +50,7 @@ from .quiz import (
 )
 from .vault import search_terms
 from .vision import previews as vision_previews
-from .workflow import generation, try_generation_lock
+from .workflow import Generation, budget_passages, estimate, generation, try_generation_lock
 
 requests = Table(
     "tutor_requests",
@@ -138,7 +139,7 @@ class OpenAICompatibleLLM:
                 "只输出 JSON 对象，字段为 prompt（题干）、options（四个互异字符串，不带序号）、"
                 "answer（A、B、C 或 D）、hints（方向和中间状态两个字符串，勿泄题）、"
                 "explanation（解析）、script（仅整数运算题写单行 Python print 算式，"
-                "结果与选项文本完全相同，其他题填 null）。"
+                "结果与选项文本完全相同）。只生成可验算的题目，题目绑定唯一所附原文。"
             )
             prompt = {"考点": question.topic}
         elif question.task == "rubric":
@@ -148,6 +149,11 @@ class OpenAICompatibleLLM:
             missing = "The sources do not establish this." if english else "当前资料无法确认"
             instruction += f"仅回答所提问题。证据不足时只回答“{missing}”。"
             prompt = {"query": question.query}
+            if passages and question.task == "explanation":
+                instruction += (
+                    '有依据的答疑请输出 JSON {"answer":"答复","citations":[{"id":1,"quote":"原文摘录"}]}。'
+                    "id 是 passages 从 1 开始的编号，quote 必须逐字匹配。正文用 [1] 等标注，不写页码。"
+                )
             if question.study_goal:
                 prompt["study_goal"] = question.study_goal
                 instruction += "学习目标只用于调整难度和侧重点，不作为事实依据。"
@@ -501,10 +507,6 @@ def digest(data):
     return hashlib.sha256(json.dumps(jsonable_encoder(data), sort_keys=True).encode()).hexdigest()
 
 
-def estimate(value):
-    return (len(json.dumps(value, ensure_ascii=False).encode()) + 2) // 3
-
-
 def stream_text(reply, *, partial):
     if "<" not in reply:
         return reply
@@ -537,6 +539,7 @@ async def consent_active(db, space_id):
 
 def register_tutor(app, vault, spaces, workbench, llm, verify_variant):
     prefix = "/api/spaces/{space_id}/tutor"
+    reports_errors = "diagnostics" in signature(verify_variant).parameters
     conversations = OrderedDict()
 
     async def current_state(db, space_id):
@@ -657,7 +660,7 @@ def register_tutor(app, vault, spaces, workbench, llm, verify_variant):
                 }
         raise HTTPException(409, "请先完成当前练习或选择范围内的资料。")
 
-    async def evidence(db, space_id, question):
+    async def evidence(db, space_id, question, *, hits=None):
         state = await current_state(db, space_id)
         rubric = isinstance(question, AskTutor) and question.task == "rubric"
         inventory = isinstance(question, AskTutor) and question.inventory
@@ -716,6 +719,9 @@ def register_tutor(app, vault, spaces, workbench, llm, verify_variant):
                     break
             else:
                 raise HTTPException(409, "当前资料无法确认，请换资料或补充原文。")
+        if hits is not None:
+            hits.extend(passages)
+        passages = budget_passages(passages)
         payload = [primary, scope, question, passages, history, facts["playbook"]]
         return (
             passages,
@@ -790,7 +796,7 @@ def register_tutor(app, vault, spaces, workbench, llm, verify_variant):
             grant = update(requests).where(current).values(consent=fingerprint)
             if fingerprint != saved.fingerprint or not (await db.execute(grant)).rowcount:
                 raise HTTPException(409, "资料或服务已变化，请重新预览。")
-            return question, passages, confirmation.token, primary.model, facts, allowed, recovery, scope, history, confirmation.images
+            return question, fingerprint, confirmation.token, primary.model, facts, allowed, recovery, scope, history, confirmation.images
 
     async def ensure_active(db, space_id, token, *, final=False):
         query = select(requests.c.token).where(
@@ -804,7 +810,7 @@ def register_tutor(app, vault, spaces, workbench, llm, verify_variant):
             raise HTTPException(409, "授权或资料已变化，生成已停止。")
 
     async def produce(space_id, authorized, output):
-        question, passages, token, model, facts, allowed, recovery, scope, history, images = authorized
+        question, fingerprint, token, model, facts, allowed, recovery, scope, history, images = authorized
         async with vault.engine.begin() as db:
             if not await try_generation_lock(db, space_id):
                 raise HTTPException(409, "生成中，请稍候重试。")
@@ -813,32 +819,37 @@ def register_tutor(app, vault, spaces, workbench, llm, verify_variant):
                 async with vault.engine.connect() as check:
                     await ensure_active(check, space_id, token)
 
-            async def upstream():
+            async def retrieve():
+                hits = []
+                async with vault.engine.begin() as check:
+                    current = await evidence(check, space_id, question, hits=hits)
+                    if current[5] != fingerprint:
+                        raise HTTPException(409, "资料或服务已变化，请重新预览。")
+                return hits
+
+            async def upstream(passages, diagnostic):
                 await active()
+                run.cards.clear()
+
                 def emit(event, data):
-                    if event == "ask_user":
-                        parts.append(json.dumps(data["questions"], ensure_ascii=False))
-                    output.put_nowait(ServerSentEvent(event=event, data=data))
+                    if event in ("ask_user", "ask_user_draft"):
+                        run.cards.append((event, data))
+                    else:
+                        output.put_nowait(ServerSentEvent(event=event, data=data))
 
                 options = dict(backups=allowed, check=active, recovery=recovery, emit=emit, history=history, images=images) if llm.client else {}
-                async for chunk in llm.stream(
-                    question, [p["passage"] for p in passages], model, facts, **options
-                ):
-                    yield chunk
+                prompt = facts
+                if diagnostic:
+                    prompt = dict(facts, playbook=facts["playbook"] + "\n请重新生成，修复以下问题：" + diagnostic)
+                return [chunk async for chunk in llm.stream(
+                    question, [p["passage"] for p in passages], model, prompt, **options
+                )]
 
-            variant = isinstance(question, NewVariant)
-            parts = []
-            async for chunk in generation(db, space_id, upstream(), variant):
-                parts.append(chunk)
-                if not variant:
-                    output.put_nowait(chunk)
-            if variant:
-                try:
-                    content = VariantContent.model_validate_json("".join(parts))
-                except ValidationError:
-                    raise HTTPException(409, "待补题，模型未返回有效题目。") from None
-                state = await current_state(db, space_id)
-                parent = await variant_parent(db, state, question)
+            async def prepare(connection, content):
+                state = await current_state(connection, space_id)
+                parent = await variant_parent(connection, state, question)
+                if budget_passages([parent["citation"]]) != run.passages:
+                    raise HTTPException(409, "题目来源已变化，请重新预览。")
                 candidate = VariantQuestion(
                     **content.model_dump(),
                     space_id=space_id,
@@ -846,33 +857,75 @@ def register_tutor(app, vault, spaces, workbench, llm, verify_variant):
                     topic=question.topic,
                 )
                 token_round = state.review.current_round or space_id
-                session = await read_session(db, space_id, token_round)
+                session = await read_session(connection, space_id, token_round)
                 candidates = candidate_variants(
                     [candidate], space_id, state.review, parents=[parent]
                 )
-                history = await read_history(db, space_id)
-                raw = next(unseen_variants(candidates, history, session), None)
-                if not raw:
-                    raise HTTPException(409, "待补题，题目重复或选项无效。")
-                if state.review.curated and question.topic in state.review.curriculum.rear_topics and state.review.conflict:
+                attempts = await read_history(connection, space_id)
+                raw = next(unseen_variants(candidates, attempts, session), None)
+                if raw and state.review.curated and question.topic in state.review.curriculum.rear_topics and state.review.conflict:
                     raw["convention"] = state.review.conflict.active
-                raw["verification_status"] = await asyncio.to_thread(
-                    verify_candidate, raw, verify_variant
-                )
-                if raw["verification_status"] == "unverified":
-                    raw.pop("script", None)
+                return raw, state, session, token_round
+
+            verified = None
+
+            async def verify(reply):
+                nonlocal verified
+                try:
+                    content = VariantContent.model_validate_json(reply)
+                except ValidationError:
+                    return "题目 JSON 格式无效，请检查必填字段和选项。"
+                # Saver writes can overlap nodes. Reserve the transaction connection for LangGraph.
+                async with vault.engine.connect() as check_db:
+                    raw, _, _, _ = await prepare(check_db, content)
+                if not raw:
+                    return "题目重复或选项无效，请改变条件并提供四个互异选项。"
+                diagnostics = []
+
+                def check(script, expected):
+                    if reports_errors:
+                        return verify_variant(script, expected, diagnostics=diagnostics)
+                    diagnostics.append("请核对脚本计算与答案")
+                    return verify_variant(script, expected)
+
+                if await asyncio.to_thread(verify_candidate, raw, check) != "rule_verified":
+                    if diagnostics:
+                        return "沙箱返回 unverified，" + diagnostics[0] + "。"
+                    return "题干无法推导对应脚本，请检查题型、运算符和参数。"
+                verified = content, raw
+                return ""
+
+            variant = isinstance(question, NewVariant)
+            run = Generation(retrieve, upstream, verify if variant else None)
+            metrics = await generation(db, space_id, run)
+            if verified:
+                content, checked = verified
+                raw, state, session, token_round = await prepare(db, content)
+                if raw != checked:
+                    raise HTTPException(409, "题目或来源已变化，请重新预览。")
+                raw["verification_status"] = "rule_verified"
                 card = PracticeCard(
                     **{**raw, "hints": []}, batch_token=uuid4(), round_token=token_round
                 )
                 await save_practice(db, state, session, card, raw)
             await ensure_active(db, space_id, token, final=True)
+            if metrics["status"] == "manual_review":
+                return None, [], metrics
+            context = None
+            if not variant:
+                for chunk in run.chunks:
+                    output.put_nowait(chunk)
+                for event, data in run.cards:
+                    if event == "ask_user":
+                        run.chunks.append(json.dumps(data["questions"], ensure_ascii=False))
+                    output.put_nowait(ServerSentEvent(event=event, data=data))
             if not variant and llm.client and question.task == "explanation":
                 context = str(uuid4())
-                conversations[space_id] = context, scope, compact(history, question.query, "".join(parts))
+                conversations[space_id] = context, scope, compact(history, question.query, "".join(run.chunks))
                 conversations.move_to_end(space_id)
                 if len(conversations) > 64:
                     conversations.popitem(last=False)
-                return context
+            return context, run.citations, metrics
 
     @app.post(prefix + "/stream", response_class=EventSourceResponse)
     async def stream(space_id: UUID, authorized: Annotated[tuple, Depends(authorize)]):
@@ -891,7 +944,7 @@ def register_tutor(app, vault, spaces, workbench, llm, verify_variant):
                     yield ServerSentEvent(event="progress", data={"text": "正在生成，请稍候…"})
                     continue
                 if chunk is None:
-                    context = await task
+                    context, citations, metrics = await task
                     break
                 if isinstance(chunk, ServerSentEvent):
                     yield chunk
@@ -908,7 +961,13 @@ def register_tutor(app, vault, spaces, workbench, llm, verify_variant):
             with CancelScope(shield=True):
                 await asyncio.gather(task, return_exceptions=True)
         kind = "variant" if isinstance(authorized[0], NewVariant) else "answer"
-        result = {"kind": kind, "citations": authorized[1]}
+        if metrics["status"] == "manual_review":
+            detail = "待人工核验"
+            if "重复" in metrics["trace"][-1]["diagnostic"]:
+                detail += "，题目重复或选项无效。"
+            yield ServerSentEvent(event="error", data={"text": detail, "metrics": metrics})
+            return
+        result = {"kind": kind, "citations": citations, "metrics": metrics}
         if context:
             result["context"] = context
         yield ServerSentEvent(event="done", data=result)

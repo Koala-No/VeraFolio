@@ -199,15 +199,19 @@ class VariantQuestion(VariantContent):
 def _template_expression(question):
     prompt = re.sub(r"\s+", "", unicodedata.normalize("NFKC", question["prompt"]))
     parent = question.get("parent_id", question.get("id"))
-    if parent == "queue-length" and question.get("convention") != "tail":
+    if parent == "queue-length":
+        tail = question.get("convention") == "tail"
+        target = "队尾元素" if tail else "下一写入位"
         match = re.fullmatch(
             r"(?:循环队列|数组)长度?(?:为|=)?(\d+),front[=为](\d+),rear[=为](\d+),?"
-            r"指向下一写入位[。,.](?:队列长度|队长是多少|队内有几个元素)\?",
+            rf"指向{target}[。,.](?:队列长度|队长是多少|队内有几个元素)\?",
             prompt,
         )
         if match:
             size, front, rear = map(int, match.groups())
             if max(front, rear) < size:
+                if tail:
+                    return f"({rear}-{front}+1+{size})%{size}"
                 return f"({rear}-{front}+{size})%{size}"
     elif parent == "shared-stack":
         match = re.fullmatch(r"共享栈总容量(\d+),左栈和右栈各占(\d+)格,还剩几格\?", prompt)
