@@ -82,20 +82,20 @@ Web 在浏览器里用 wa-sqlite 保存资料，原生端用 SQLite。学习进�
 </details>
 
 <a id="downloads"></a>
-## 下载 v0.5.0
+## 下载 v0.6.0
 
 装好就能读讲义、做题和复习，不用注册账号，也不用配模型。已有学习记录可以先看[升级指南](docs/migration.md)。
 
 | 平台 | 下载 |
 | --- | --- |
-| Windows x64 | [安装版](https://github.com/Koala-No/VeraFolio/releases/download/v0.5.0/VeraFolio_0.5.0_x64-setup.exe)（推荐） · [MSI](https://github.com/Koala-No/VeraFolio/releases/download/v0.5.0/VeraFolio_0.5.0_x64_en-US.msi) · [免安装版](https://github.com/Koala-No/VeraFolio/releases/download/v0.5.0/verafolio.exe) |
-| Linux amd64 | [Ubuntu 26.04 安装包](https://github.com/Koala-No/VeraFolio/releases/download/v0.5.0/VeraFolio_0.5.0_amd64.deb) |
-| Android | [arm64-v8a 签名 APK](https://github.com/Koala-No/VeraFolio/releases/download/v0.5.0/VeraFolio_0.5.0_android-arm64.apk) |
-| Web | [部署包 ZIP](https://github.com/Koala-No/VeraFolio/releases/download/v0.5.0/VeraFolio_0.5.0_web.zip) · [下载源码](https://github.com/Koala-No/VeraFolio/archive/refs/tags/v0.5.0.zip) · [本地启动](#web) |
+| Windows x64 | [安装版](https://github.com/Koala-No/VeraFolio/releases/download/v0.6.0/VeraFolio_0.6.0_x64-setup.exe)（推荐） · [MSI](https://github.com/Koala-No/VeraFolio/releases/download/v0.6.0/VeraFolio_0.6.0_x64_en-US.msi) · [免安装版](https://github.com/Koala-No/VeraFolio/releases/download/v0.6.0/verafolio.exe) |
+| Linux amd64 | [Ubuntu 26.04 安装包](https://github.com/Koala-No/VeraFolio/releases/download/v0.6.0/VeraFolio_0.6.0_amd64.deb) |
+| Android | [arm64-v8a 签名 APK](https://github.com/Koala-No/VeraFolio/releases/download/v0.6.0/VeraFolio_0.6.0_android-arm64.apk) |
+| Web | [部署包 ZIP](https://github.com/Koala-No/VeraFolio/releases/download/v0.6.0/VeraFolio_0.6.0_web.zip) · [下载源码](https://github.com/Koala-No/VeraFolio/archive/refs/tags/v0.6.0.zip) · [本地启动](#web) |
 
 **还在用 v0.3.0？** 这次先下载同类型的安装包，保留应用数据。以后有新版时，知隅会在窗口底部提醒你。想晚点装，在「设置 → 关于」里也能检查更新。
 
-Windows 文件没有 Authenticode 签名，可用 [SHA256SUMS.txt](https://github.com/Koala-No/VeraFolio/releases/download/v0.5.0/SHA256SUMS.txt) 核对下载文件。[本版更新](docs/releases/v0.5.0.md) · [历史版本](docs/releases/README.md)
+Windows 文件没有 Authenticode 签名，可用 [SHA256SUMS.txt](https://github.com/Koala-No/VeraFolio/releases/download/v0.6.0/SHA256SUMS.txt) 核对下载文件。[本版更新](docs/releases/v0.6.0.md) · [历史版本](docs/releases/README.md)
 
 <details>
 <summary>Windows 文件校验和 Ubuntu 安装命令</summary>
@@ -103,14 +103,14 @@ Windows 文件没有 Authenticode 签名，可用 [SHA256SUMS.txt](https://githu
 在下载目录打开 PowerShell，计算安装包的 SHA-256，与清单中的同名文件比对。
 
 ```powershell
-Get-FileHash .\VeraFolio_0.5.0_x64-setup.exe -Algorithm SHA256
+Get-FileHash .\VeraFolio_0.6.0_x64-setup.exe -Algorithm SHA256
 ```
 
 Ubuntu 26.04 上可以在下载目录用 apt 安装。
 
 ```sh
 sudo apt install \
-  ./VeraFolio_0.5.0_amd64.deb
+  ./VeraFolio_0.6.0_amd64.deb
 ```
 
 安装后从应用菜单打开 VeraFolio，或运行 `verafolio`。本版在 WSL 的 Ubuntu 26.04 图形环境中验证了启动，使用 WSL 时需要 WSLg。
@@ -120,7 +120,7 @@ sudo apt install \
 <a id="web"></a>
 ### 运行 Web 版
 
-有自己的站点，可以把[网页版部署包](https://github.com/Koala-No/VeraFolio/releases/download/v0.5.0/VeraFolio_0.5.0_web.zip)解压到 HTTPS 站点根目录。更新时保留原来的域名和端口，浏览器就能接着用原来的资料库。
+有自己的站点，可以把[网页版部署包](https://github.com/Koala-No/VeraFolio/releases/download/v0.6.0/VeraFolio_0.6.0_web.zip)解压到 HTTPS 站点根目录。更新时保留原来的域名和端口，浏览器就能接着用原来的资料库。
 
 有 Node.js 24 和 [pnpm 12.15.0](web/package.json) 的话，在源码根目录跑下面两行就能打开[本地工作台](http://127.0.0.1:5173/)。第一次需要联网安装[依赖](web/pnpm-lock.yaml)，以后只用第二行。
 
