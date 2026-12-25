@@ -474,6 +474,20 @@ async def generate(client, url, topic):
     return events(await client.post(url + "/tutor/stream", json=body))
 
 
+async def test_verbatim_option_cannot_validate_an_unrelated_answer(database_url):
+    class MisleadingModel(DeterministicFakeLLM):
+        async def stream(self, *args):
+            async for proposal in super().stream(*args):
+                yield json.dumps({**json.loads(proposal), "prompt": "以下哪项与资料相反？"})
+
+    async with workbench_client(database_url, llm=MisleadingModel()) as client:
+        url, _ = await notes(client)
+        topic = (await client.get(url)).json()["cards"][0]["topic"]
+        frames = await generate(client, url, topic)
+        assert frames[-1][1]["status"] == "needs_review"
+        assert not (await client.get(url)).json()["practice"]
+
+
 async def test_delete_history_leaves_another_spaces_completed_practice_available(database_url):
     async with workbench_client(database_url, llm=DeterministicFakeLLM()) as client:
         first, _ = await notes(client)

@@ -139,7 +139,7 @@ class OpenAICompatibleLLM:
                 "answer（A、B、C 或 D）、hints（方向和中间状态两个字符串，勿泄题）、"
                 "explanation（解析）、script（仅整数运算题写单行 Python print 算式，"
                 "结果与选项文本完全相同，其他题填 null）。"
-                "优先提供能从题干独立还原的整数算式。无算式时仅限原文辨认，正确选项须逐字等于所附段落。"
+                "优先提供能从题干独立还原的整数算式。无算式时题干限定为「根据原文，以下哪项与资料一致？」，正确选项须逐字等于所附段落。"
             )
             prompt = {"考点": question.topic}
         elif question.task == "rubric":
@@ -882,10 +882,16 @@ def register_tutor(app, vault, spaces, workbench, llm, verify_variant):
                 if error:
                     # Exact quotation exercises remain practice-only, never scored.
                     selected = content.options["ABCD".index(content.answer)]
-                    if error != "unsupported_stem" or content.script is not None or selected != run.passages[0]["passage"]:
+                    if (
+                        error != "unsupported_stem" or content.script is not None
+                        or content.prompt != "根据原文，以下哪项与资料一致？"
+                        or selected != run.passages[0]["passage"]
+                    ):
                         await savepoint.rollback()
                         return error
                     raw.pop("script", None)
+                    raw["explanation"] = "所选原文与授权段落逐字一致。"
+                    raw["hints"] = ["回到本页原文。", "逐字对照原文与选项。"]
                 else:
                     raw["verification_status"] = "rule_verified"
                 card = PracticeCard(

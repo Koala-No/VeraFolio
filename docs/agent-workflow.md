@@ -26,7 +26,7 @@ flowchart TD
 
 - 生成使用已预览的学科包、SKILL.md 规则和 Explain、Solve、Practice、Plan、Research 模式。讲义答疑约定形如 `{"answer":"队列先进先出。","citations":[{"id":"S1","quote":"队列先进先出。"}]}`。引文必须逐字匹配对应段落，正文不能自行标页码。服务端从允许集合恢复引用对象，模型不能指定文档或页号。兼容整段或片段的逐字摘录、固定的证据不足答复和澄清提问。
 - 逐句检查原文片段或词项重合度、数字和否定词。非直接摘录要求至少半数英文单词和中文相邻字对出现在引文中。该方法可能漏过含义改变，也可能拒绝翻译、推导或联网补充。清单和评议只检查非空及页码标注。通过状态表示通过这些检查，不能证明语义蕴含。
-- 变式由 Hub 绑定空间、父题和考点，过滤重复题干与选项。[题干规则](../verafolio/quiz.py) 独立还原整数算式，匹配脚本后由 [VerificationSandbox](../verafolio/sandbox.py) 比对结果和答案。生产默认使用隔离 Docker。仅 `rule_verified` 可计分。无算式且所选选项与授权段落完全相同的原文辨认练习沿用 `unverified`，只供练习。沙箱失败或脚本不匹配必须修复。
+- 变式由 Hub 绑定空间、父题和考点，过滤重复题干与选项。[题干规则](../verafolio/quiz.py) 独立还原整数算式，匹配脚本后由 [VerificationSandbox](../verafolio/sandbox.py) 比对结果和答案。生产默认使用隔离 Docker。仅 `rule_verified` 可计分。无算式时仅接受固定的「根据原文，以下哪项与资料一致？」题干，选项必须逐字匹配整个授权段落，提示和解析由服务端生成。这种原文辨认练习沿用 `unverified`，只供练习。沙箱失败或脚本不匹配必须修复。
 - 修复只向原授权范围追加固定错误说明，如引文越界、脚本与题干不符或答案未通过沙箱。每轮重新生成并核验。最多两次修复，供应商内部的续写与传输恢复另计。等待时可接收进度，正文和提问卡等通过后才发送。代价是用户需要等待完整候选。
 
 ## 事务与轨迹
@@ -50,8 +50,8 @@ SSE 的 `workflow` 事件提供 `operation`、`path`（节点、毫秒、失败�
 
 首次通过 1/6（16.7%），修复挽回 3/5（60%），最终通过 4/6（66.7%）。全部 6 个测试符合预期。该比例只描述指定候选序列，无法推算线上模型准确率。未调用外部模型或生产 Docker 验算镜像。
 
-复测前按[开发指南](development.md)配置可创建临时数据库的 `VERAFOLIO_TEST_DATABASE_URL`，数据库名为 `verafolio_test`。
+按[开发指南](development.md)启动 Docker，在独立 PostgreSQL 容器复测。
 
 ```sh
-uv run --frozen pytest -q tests/test_workflow_loop.py
+uv run --locked --no-env-file scripts/check.py backend tests/test_workflow_loop.py
 ```
