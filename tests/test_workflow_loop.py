@@ -108,9 +108,9 @@ async def test_excluded_page_and_invented_quote_are_repaired_before_delivery(dat
 
 async def test_sparse_citations_and_code_indices(database_url):
     anchors = [{"id": 3, "quote": "队尾"}, {"id": 1, "quote": "队头"}]
-    answer = "队头[1] queue[0] 和 `[9]`\n```python\n[42]\n```\n队尾 [3]"
+    answer = "队头[1] `queue[0]` 和 `[9]`\n```python\n[42]\n```\n队尾 [3]"
     model = ScriptedModel([
-        {"answer": "错误引用 [9]", "citations": anchors},
+        {"answer": "错误引用 FIFO[9]", "citations": anchors},
         {"answer": answer, "citations": anchors},
     ])
     async with workbench_client(database_url, llm=model) as client:
@@ -146,3 +146,19 @@ async def test_document_budget_matches_preview_and_blocks_dropped_page(database_
         assert model.calls[0][0] == [p["passage"] for p in preview["passages"]]
         assert "页码越界" in model.calls[1][1]
         assert "错误答复" not in str(frames) and metrics["status"] == "repaired"
+
+
+async def test_reasoning_prefix_preserves_literal_tag_in_anchor(database_url):
+    class Model(DeterministicFakeLLM):
+        async def stream(self, *args):
+            yield "private</thinking>"
+            yield json.dumps({"answer": "结束标签 [1]", "citations": [{"id": 1, "quote": "</thinking>"}]})
+
+    async with workbench_client(database_url, llm=Model()) as client:
+        created = await client.post("/api/spaces", json={"subject": "计算机", "chapter": "标签"})
+        url = "/api/spaces/" + created.json()["id"]
+        doc = {"name": "讲义", "text": "标签\n结束标签 </thinking>"}
+        assert (await client.post(url + "/documents", json=doc)).status_code == 201
+        frames, metrics = await send(client, url, {"query": "结束标签", "source_scope": "document"})
+        assert metrics["status"] == "first_pass"
+        assert [d["text"] for e, d in frames if e == "delta"] == ["结束标签 [1]"]

@@ -202,6 +202,7 @@ def english_variant_stem(parent, passage, tail=False):
         target = "the last item" if tail else "the next write position"
         return (
             "A circular queue has {size} slots, front = {front}, rear = {rear}. "
+            "One slot is reserved. Front is the next read position. "
             f"Rear points to {target}. What is the queue length?"
         )
     if parent == "shared-stack":
@@ -242,7 +243,9 @@ def _template_expression(question):
         )
         if match:
             size, front, rear = map(int, match.groups())
-            if max(front, rear) < size:
+            if size >= 2 and max(front, rear) < size:
+                if tail and (rear + 1) % size == front:
+                    return None
                 if tail:
                     return f"({rear}-{front}+1+{size})%{size}"
                 return f"({rear}-{front}+{size})%{size}"

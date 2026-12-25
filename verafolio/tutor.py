@@ -153,7 +153,7 @@ class OpenAICompatibleLLM:
             if passages and question.task == "explanation":
                 instruction += (
                     '有依据的答疑请输出 JSON {"answer":"答复","citations":[{"id":1,"quote":"原文摘录"}]}。'
-                    "id 是 passages 从 1 开始的编号，quote 必须逐字匹配。正文用 [1] 等标注，不写页码。"
+                    "id 是 passages 从 1 开始的编号，quote 必须逐字匹配。正文用 [1] 等标注，不写页码。数组下标等代码用反引号包裹。"
                 )
             if question.study_goal:
                 prompt["study_goal"] = question.study_goal
@@ -520,7 +520,18 @@ def stream_text(reply, *, partial):
 
 def visible_text(reply):
     # A closing tag can retract earlier frames only after they have been joined.
-    return re.split(r"</\s*think(?:ing)?\s*>", reply, flags=re.I)[-1]
+    closer = re.compile(r"</\s*think(?:ing)?\s*>", re.I)
+    start = 0
+    for match in closer.finditer(reply):
+        payload = reply[start:].strip()
+        if payload.startswith(("{", "```json")):
+            try:
+                json.loads(payload.removeprefix("```json").removesuffix("```"))
+                return reply[start:]
+            except ValueError:
+                pass
+        start = match.end()
+    return reply[start:]
 
 
 def compact(history, query, reply):

@@ -1335,3 +1335,30 @@ async def test_trace_only_returns_completed_frames_and_preserves_workbench(datab
         body["source"] = "x=1\ny=0/0"
         assert (await client.post(path + "/trace", json=body)).status_code == 422
         assert (await client.get(path)).json() == before
+
+
+async def test_english_queue_rejects_full_span_then_accepts_wraparound(database_url):
+    class QueueModel(DeterministicFakeLLM):
+        async def stream(self, question, passages, model, manifest):
+            front = 6 if "重新生成" in manifest["playbook"] else 1
+            yield json.dumps({
+                "prompt": f"A circular queue has 8 slots, front = {front}, rear = 0. "
+                          "One slot is reserved. Front is the next read position. "
+                          "Rear points to the last item. What is the queue length?",
+                "script": f"print((0-{front}+1+8)%8)", "answer": "B" if front == 6 else "A",
+                "options": ["0", "3", "4", "7"], "hints": ["Check rear.", "Count both ends."],
+                "explanation": "Count both endpoints.",
+            })
+
+    async with workbench_client(database_url, llm=QueueModel(), sandbox=LocalDeterministicSandboxAdapter()) as client:
+        url = "/api/spaces/" + (await client.get("/api/spaces")).json()[0]["id"]
+        topic = "循环队列长度"
+        await exhaust_pool(client, url, topic)
+        for definition in ("rear 指向队尾元素。", "rear 指向下一写入位。"):
+            await client.post(url + "/documents", json={"name": "教材", "text": "栈与队列\n" + definition})
+        await client.patch(url, json={"active_convention": "tail"})
+        preview = await client.post(url + "/tutor/preview", json={"topic": topic, "output_language": "en-US"})
+        body = {"token": preview.json()["token"], "confirm": True}
+        frames = events(await client.post(url + "/tutor/stream", json=body))
+        assert frames[-1][1]["metrics"]["status"] == "repaired"
+        assert "front = 6" in (await client.get(url)).json()["practice"]["prompt"]
