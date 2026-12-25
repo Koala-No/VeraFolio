@@ -8,6 +8,6 @@ export default defineConfig({
   testMatch: '**/production*.spec.ts',
   webServer: {
     command: 'pnpm exec vite preview --port ' + port,
-    url: 'http://127.0.0.1:' + port,
+    url: 'http://127.0.0.1:' + port + (process.env.VERAFOLIO_BASE ?? '/'),
   },
 })

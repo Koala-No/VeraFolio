@@ -70,7 +70,7 @@ export function DataManagement({ space, refreshHistory }: { space: Space; refres
         try {
           await removeDrafts(id => id === space.id)
         } finally {
-          window.location.replace('/')
+          window.location.replace(import.meta.env.BASE_URL)
         }
       } else if (action === 'history') {
         await request(path + '/history', 'DELETE', { confirm: true })

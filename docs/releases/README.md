@@ -1,8 +1,12 @@
 # 知隅的版本与下载
 
-**第一次使用，推荐 [Windows x64 安装版](https://github.com/Koala-No/VeraFolio/releases/download/v0.5.0/VeraFolio_0.5.0_x64-setup.exe)。** Windows 文件未做系统代码签名，请先[核对 SHA-256](https://github.com/Koala-No/VeraFolio/releases/download/v0.5.0/SHA256SUMS.txt)。已有资料请先[备份再升级](../migration.md)。
+**第一次使用，推荐 [Windows x64 安装版](https://github.com/Koala-No/VeraFolio/releases/download/v0.6.0/VeraFolio_0.6.0_x64-setup.exe)。** Windows 文件未做系统代码签名，请先[核对 SHA-256](https://github.com/Koala-No/VeraFolio/releases/download/v0.6.0/SHA256SUMS.txt)。已有资料请先[备份再升级](../migration.md)。
 
 [项目首页](../../README.md) · [上手教程](../../README.md#lesson) · [GitHub 发布记录](https://github.com/Koala-No/VeraFolio/releases)
+
+## v0.6.0　在线样章、题卡导入与追问草稿
+
+[在线试做 408 样章](https://koala-no.github.io/VeraFolio/) · [各平台下载与更新说明](v0.6.0.md) · [全部附件](https://github.com/Koala-No/VeraFolio/releases/tag/v0.6.0)
 
 ## v0.5.0　离线做题，次日复习
 

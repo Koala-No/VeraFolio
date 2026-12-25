@@ -18,13 +18,14 @@ import { Figures, locator, Reading } from './Reading'
 import { markdown, markdownBody } from './markdown'
 import { useDocuments } from './Materials'
 import { Privacy } from './Privacy'
-import { server } from './storage'
+import { chatDraft, server } from './storage'
 import { sharedGoal } from './persistence'
 import './tutor.css'
 
 function tutorError(error: Error, t: Translate, action: 'preview' | 'generate') {
   switch (error.message) {
     case '请先交卷。': return t('请先交卷。', 'Submit the quiz first.')
+    case '题目为空或过长，请检查题卡。': return t(error.message, 'Check that the question contains 1 to 32,000 characters.')
     case '请先选择可用原文。': return t('请先选择可用原文。', 'Select a source in the current scope first.')
     case '请先核对教材约定。': return t('请先核对教材约定。', 'Check the textbook convention first.')
     case '请重新核对资料大纲。': return t('请重新核对资料大纲。', 'Review the source outline again.')
@@ -79,11 +80,25 @@ export function Consent({ space }: { space: Workbench }) {
   )
 }
 
-type TutorProps = { space: Workbench; configure?: () => void; task?: 'summary' | 'rubric'; prefill?: Ref<(text: string) => void>; initial?: string; doubt?: string; topic?: string }
+type TutorProps = {
+  space: Workbench; configure?: () => void; task?: 'summary' | 'rubric' | 'question'
+  bankText?: string; figures?: Attachment[]
+  prefill?: Ref<(text: string) => void>; initial?: string; doubt?: string; topic?: string
+}
 
 export function Tutor(props: TutorProps) {
   const { space } = props
-  const [draft, setDraft] = useState(props.initial ?? '')
+  const stored = !props.bankText && props.initial === undefined && !props.task && !props.topic && !props.doubt
+    ? chatDraft('space', space.id) : undefined
+  const [draft, displayDraft] = useState(() => props.initial ?? stored?.read() ?? '')
+  function setDraft(text: string) {
+    stored?.save(text)
+    displayDraft(text)
+  }
+  function sending(question: string) {
+    displayDraft('')
+    return stored?.sending(draft.trim() === question ? draft : question)
+  }
   const session = useRef<(text: string) => void>(null)
   const { t } = useLanguage()
   useImperativeHandle(props.prefill, () => text => (session.current ?? setDraft)(text))
@@ -94,13 +109,14 @@ export function Tutor(props: TutorProps) {
       <input className="max-w-full" readOnly value={draft} />
     </label>
   ) : null
-  const version = JSON.stringify([space.domain, space.coverage, space.position, space.conflict?.active, documents.data])
-  return <TutorSession key={version} {...props} prefill={session} draft={draft} setDraft={setDraft} />
+  const version = JSON.stringify([props.bankText, space.domain, space.coverage, space.position, space.conflict?.active, documents.data])
+  return <TutorSession key={version} {...props} prefill={session} draft={draft} setDraft={setDraft} sending={sending} />
 }
 
-function TutorSession({ space, task, prefill, doubt, topic, draft, setDraft, configure }: TutorProps & {
+function TutorSession({ space, task, bankText, figures, prefill, doubt, topic, draft, setDraft, sending, configure }: TutorProps & {
   draft: string
   setDraft: (text: string) => void
+  sending: (question: string) => (() => void) | undefined
 }) {
   const { t, output } = useLanguage()
   const controls = useChatControls(space.id, configure)
@@ -122,7 +138,7 @@ function TutorSession({ space, task, prefill, doubt, topic, draft, setDraft, con
   const currentGoal = chat ? sharedGoal() : undefined
   const [sourceScope, setSourceScope] = useState('unit')
   type Question = { question: string; attachments: Attachment[]; info: ReplyInfo; goal?: string }
-  type Send = Question & { data: TutorPreview; approved: number[]; reviewed: boolean }
+  type Send = Question & { data: TutorPreview; approved: number[]; reviewed: boolean; sent?: () => void }
   const live = useReply()
   const followups = useFollowups()
   const [turns,setTurns] = useState<(Question & {
@@ -152,7 +168,8 @@ function TutorSession({ space, task, prefill, doubt, topic, draft, setDraft, con
       signal.throwIfAborted()
       return { ...result, ...stream.result() }
     },
-    onSuccess: (result, { question, attachments, info, goal }) => {
+    onSuccess: (result, { question, attachments, info, goal, sent }) => {
+      sent?.()
       if (!chat) return
       focusReply.current = !!reply.current?.contains(document.activeElement)
       setTurns(previous => [...previous, { ...result, question, attachments, goal, info: { ...info, model: result.model } }])
@@ -184,7 +201,7 @@ function TutorSession({ space, task, prefill, doubt, topic, draft, setDraft, con
       const hashes = await Promise.all(attachments.map(image => digest(image.url)))
       const previous = turns.at(-1)
       const data = await request<TutorPreview>('/' + space.id + '/tutor/preview', 'POST', {
-        ...(topic ? { topic } : { query: question, task }),
+        ...(topic ? { topic } : { query: question, task, bankText }),
         context: previous && previous.goal === goal ? previous.context : undefined,
         model_role: role,
         output_language: output,
@@ -203,7 +220,7 @@ function TutorSession({ space, task, prefill, doubt, topic, draft, setDraft, con
   })
   function dispatch(entry: Send) {
     if (composer) {
-      setDraft('')
+      entry.sent = sending(entry.question)
       images.clear()
       controls.resetSearch()
     }
@@ -299,7 +316,13 @@ function TutorSession({ space, task, prefill, doubt, topic, draft, setDraft, con
           if (!preview.isPending && !images.pending) submit(!chat)
         }}
       >
-        {composer && images.preview}
+        {(composer || figures) && images.preview}
+        {!!figures?.length && !images.pending && !images.attachments.length &&
+          <button type="button" disabled={pending} onClick={() => images.add(figures.map(({name, url}) => {
+            const [header, bytes] = url.split(',')
+            return new File([Uint8Array.from(atob(bytes), char => char.charCodeAt(0))], name,
+              {type:header.slice(5, header.indexOf(';'))})
+          }))}>{t('附上本题插图', 'Attach question figures')}</button>}
         {!doubt && !topic && (
           <label className="tutor-question">
             {t('向 AI 追问', 'Ask the tutor')}
@@ -476,7 +499,7 @@ function TutorSession({ space, task, prefill, doubt, topic, draft, setDraft, con
 function CitedPassages({ citations }: { citations: Citation[] }) {
   const { t } = useLanguage()
   return citations.map((source, index) => <div key={index}>
-    <h3>{source.document} · {locator(t, source)}</h3>
+    <h3>{source.citation_id && `[${source.citation_id}] `}{source.document} · {locator(t, source)}</h3>
     <Figures citation={source} />
     <Reading citation={source} />
   </div>)

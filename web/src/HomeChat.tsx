@@ -11,7 +11,7 @@ import { modeInstruction, previewChat, type ChatMessage } from './providers'
 import { AnswerMarkdown } from './AnswerMarkdown'
 import { ChatImages, useChatAttachments } from './ChatAttachments'
 import { ReplyLabel, useChatControls, useModelPrompt } from './ChatControls'
-import { storageUnavailable, transaction } from './storage'
+import { chatDraft, storageUnavailable, transaction } from './storage'
 import { sharedGoal } from './persistence'
 import { packs } from './packs/domain'
 import { studyText } from './textFile'
@@ -32,12 +32,17 @@ export function useHomeChat({ chatId, configure, createFor }: {
   const router = useRouter()
   const { t, output } = useLanguage()
   const goal = sharedGoal()
-  const [draft, setDraft] = useState('')
+  const owner = useRef(chatId)
+  const stored = chatDraft(chatId ? 'chat' : 'home', chatId)
+  const [draft, displayDraft] = useState(stored.read)
+  function setDraft(text: string) {
+    chatDraft(owner.current ? 'chat' : 'home', owner.current).save(text)
+    displayDraft(text)
+  }
   const live = useReply()
   const followups = useFollowups()
   const [backups,setBackups] = useState<number[]>([])
   const drafts = useRef(new Map<string | undefined, ChatDraft>())
-  const owner = useRef(chatId)
   const [preview, setPreview] = useState<Preview | null>(null)
   const tools = useRef<HTMLButtonElement>(null)
   const [toolsOpen, setToolsOpen] = useState(false)
@@ -76,8 +81,9 @@ export function useHomeChat({ chatId, configure, createFor }: {
   const current = sessions.find(s => s.id === chatId)
   const send = useMutation({
     gcTime: 0, networkMode: 'always',
-    mutationFn: async ({ id, session, review, signal, approved }: {
+    mutationFn: async ({ id, session, review, signal, approved, sent }: {
       id: string; session?: Session; review: Preview; signal: AbortSignal; approved: number[]
+      sent: () => void
     }) => {
       const stream = live.start(signal, review.model)
       await review.confirm(signal, approved, stream)
@@ -99,11 +105,15 @@ export function useHomeChat({ chatId, configure, createFor }: {
           store.put({ id, updated, title, messages }, [historyKey, id])
         }
       })
+      sent()
       await history.refetch()
       return id
     },
     onSuccess: (id, { id: original, signal }) => {
       if (signal.aborted || id === original) return
+      const previous = chatDraft('chat', original)
+      chatDraft('chat', id).save(previous.read())
+      previous.save('')
       owner.current = id
       void navigate({ to: '/chat/$chatId', params: { chatId: id }, replace: true })
     },
@@ -131,7 +141,7 @@ export function useHomeChat({ chatId, configure, createFor }: {
     followups.clear()
     setPreview(null)
     send.reset()
-    setDraft(saved?.text ?? '')
+    displayDraft(saved?.text ?? stored.read())
     setMode(saved?.mode ?? '')
     if (saved) {
       images.restore(saved.attachments)
@@ -178,11 +188,13 @@ export function useHomeChat({ chatId, configure, createFor }: {
     }
     request.current = new AbortController()
     stick.current = true
-    setDraft('')
+    const sent = chatDraft('chat', id).sending(draft.trim() === review.query ? draft : review.query)
+    if (!chatId) stored.save('')
+    displayDraft('')
     images.clear()
     setPreview(null)
     controls.resetSearch()
-    send.mutate({ id, session: current, review, approved, signal: request.current.signal })
+    send.mutate({ id, session: current, review, approved, signal: request.current.signal, sent })
     input.current?.focus({ preventScroll: true })
   }
   function submit(inspect = false, value = draft, choice?: ClarificationAnswers, attachments = images.attachments) {
@@ -311,7 +323,8 @@ export function useHomeChat({ chatId, configure, createFor }: {
           if (source) {
             setPreview(null)
             upload.mutate(source, { onSuccess: text => {
-              setDraft(previous => previous ? previous + '\n' + text : text)
+              const previous = input.current?.value
+              setDraft(previous ? previous + '\n' + text : text)
               input.current?.focus()
             } })
             event.target.value = ''

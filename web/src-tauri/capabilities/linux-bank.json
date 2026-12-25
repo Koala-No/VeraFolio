@@ -1,0 +1,11 @@
+{
+  "identifier": "linux-bank",
+  "platforms": ["linux"],
+  "windows": ["main"],
+  "permissions": [
+    "dialog:allow-open",
+    "fs:allow-read-dir",
+    "fs:allow-stat",
+    "fs:allow-read-file"
+  ]
+}

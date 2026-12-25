@@ -1,3 +1,4 @@
+import { isTauri } from '@tauri-apps/api/core'
 import { Combobox } from '../Popover'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ChevronDown, FileArchive, FolderOpen } from 'lucide-react'
@@ -24,12 +25,14 @@ async function readFiles(input: File | File[], space:Workbench, subject:string, 
       files.set(path, file)
     }
   } else {
+    if (input.size > 256 * 1024 ** 2) throw new Error('Archive too large')
     const { Archive } = await import('../parseDocument')
     const archive = new Archive(new Uint8Array(await input.arrayBuffer()))
     for (const [name, bytes] of Object.entries(archive.files)) {
       const path = name.replaceAll('\\','/')
       if (files.has(path)) throw new DuplicateCardPath()
-      if (!path.endsWith('/') && !path.split('/').includes('..')) files.set(path, new File([bytes], path))
+      if (path.startsWith('/') || path.includes(':') || path.split('/').includes('..')) throw new Error('Invalid bank path')
+      if (!path.endsWith('/')) files.set(path, new File([bytes], path))
     }
   }
   const {items, skipped} = await importBank(files, progress, subject)
@@ -93,12 +96,18 @@ export function Bank({space, coverage, ref}: {space:Workbench; coverage:ReactNod
     if (!server) saving.mutate(cursor)
   }
   const open = useMutation({scope:{id:path}, networkMode:'always', gcTime:0,
-    mutationFn:async (input:File | File[] | null) => {
+    mutationFn:async (input:File | File[] | null | 'linux') => {
       if (!input) {
         await request(path,'DELETE')
         return empty
       }
       update('')
+      if (input === 'linux') {
+        const { pickBank } = await import('./linuxBank')
+        const selected = await pickBank(t('选择题库文件夹', 'Choose bank folder'))
+        if (!selected) return
+        input = selected
+      }
       const next = await readFiles(input, space, view.subject, (n,total) => update(n + ' / ' + total))
       const available = pack.views.filter(v => next.items.some(item => item.subject === v.subject))
       const cursor = available.length ? start(available.includes(view) ? view : available[0], next.items)
@@ -106,7 +115,7 @@ export function Bank({space, coverage, ref}: {space:Workbench; coverage:ReactNod
       const result = {...next, cursor}
       await request(path,'PUT',result)
       return result
-    }, onSuccess:data => client.setQueryData(queryKey,data)})
+    }, onSuccess:data => { if (data) client.setQueryData(queryKey,data) }})
   if (loaded.isLoading) return <p role="status">{t('正在打开本机题库…','Opening local bank…')}</p>
   if (loaded.error) return <p role="alert">{t('题库读取失败。','Could not load the bank.')}
     <button onClick={() => loaded.refetch()}>{t('重试','Retry')}</button>
@@ -123,7 +132,12 @@ export function Bank({space, coverage, ref}: {space:Workbench; coverage:ReactNod
       <label className="vf-pack-file"><FolderOpen aria-hidden />
         {opened ? t('更换本机题库','Change local bank') : t('打开本机题库','Open local bank')}
         <input ref={open.isPending ? undefined : ref} type="file" className="sr-only" aria-label={t('选择题库文件夹','Choose bank folder') + ' · Obsidian-v2 / DeepTutor-v2'}
-          multiple {...{webkitdirectory:''}}
+          multiple {...{webkitdirectory:''}} onClick={event => {
+            if (isTauri() && /Linux/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent)) {
+              event.preventDefault()
+              open.mutate('linux')
+            }
+          }}
           disabled={open.isPending} onChange={e => {
             const files = Array.from(e.target.files!)
             if (files.length) open.mutate(files)
@@ -142,6 +156,7 @@ export function Bank({space, coverage, ref}: {space:Workbench; coverage:ReactNod
     {open.error && <p role="alert">{open.error instanceof DuplicateCardPath
       ? t('题库未更新。检测到同名文件，无法区分目录。请将整个题库按原目录压缩为 ZIP 后打开。',
         'Bank unchanged. Files have duplicate paths. Open a ZIP that keeps the original folders.')
+      : open.variables instanceof File ? t('无法读取题库 ZIP。请检查题卡格式和 256 MB 大小限制。','Check bank ZIP, card format and 256 MB size limit.')
       : t('题库未更新。请检查学科、文件和本机存储空间。','Bank unchanged. Check subjects, files and local storage.')}</p>}
     {saving.error && <p role="alert">{t('未能保存题序。','Could not save your position.')}
       <button onClick={() => saving.mutate(bank.cursor)}>{t('重试','Retry')}</button>

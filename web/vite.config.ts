@@ -17,6 +17,7 @@ const server = {
 }
 
 export default defineConfig({
+  base: process.env.VERAFOLIO_BASE ?? '/',
   envPrefix: ['VITE_', 'TAURI_ENV_PLATFORM'],
   optimizeDeps: { include: ['wa-sqlite/src/examples/MemoryVFS.js', 'wa-sqlite/dist/wa-sqlite-async.mjs'] },
   plugins: [react(), tailwindcss(), {
@@ -58,6 +59,10 @@ export default defineConfig({
           include(name, file.type === 'chunk' ? file.code : file.source)
         }
         if (!files['/index.html']) this.error('Missing offline entry page')
+        if (process.env.VERAFOLIO_BASE) {
+          const entry = bundle['index.html']
+          if (entry.type === 'asset') this.emitFile({ type: 'asset', fileName: '404.html', source: entry.source })
+        }
         include('appearance.js', readFileSync('public/appearance.js'))
         for (const dir of ['fonts', 'brand']) for (const file of readdirSync('public/' + dir)) {
           if (/\.(woff2|svg)$/.test(file) || file === 'apple-touch-icon.png')

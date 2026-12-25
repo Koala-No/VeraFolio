@@ -172,7 +172,7 @@ async def test_reasoning_exhaustion_on_last_continuation_never_switches_provider
     async with tutoring(database_url, replies, backups=[SECOND], recovery="prompt") as (client, space, calls):
         frames = await send(client, space, await preview(client, space), 0)
         assert [host for host, _ in calls] == ["first.test"] * 3
-        assert [d["text"] for e, d in frames if e == "delta"] == ["one", "two"]
+        assert not any(e == "delta" for e, _ in frames)
         assert frames[-1][0] == "error" and "推理" in frames[-1][1]["text"]
 
 
@@ -223,7 +223,10 @@ async def test_stream_previews_complete_questions_but_never_dispatches_a_partial
         for complete in (True, False):
             frames = await send(client, space, data)
             drafts = [d["questions"] for e, d in frames if e == "ask_user_draft"]
-            assert drafts[0] == [first]
+            if complete:
+                assert drafts[0] == [first]
+            else:
+                assert not drafts
             assert sum(e == "ask_user" for e, _ in frames) == int(complete)
             assert frames[-1][0] == ("done" if complete else "error")
         assert len(calls) == 2
@@ -269,6 +272,23 @@ async def test_malformed_first_tool_delta_never_authorizes_failover(database_url
             frames = await send(client, space, await preview(client, space), 0)
             assert frames[-1][0] == "error" and not any(e == "ask_user" for e, _ in frames)
         assert [host for host, _ in calls] == ["first.test", "first.test"]
+
+
+async def test_closing_only_reasoning_tag_before_grounded_json(database_url):
+    responses = []
+    async with tutoring(database_url, responses) as (client, space, calls):
+        data = await preview(client, space)
+        answer = {"answer": "循环队列 [1]", "citations": [{"id": 1, "quote": data["passages"][0]["passage"]}]}
+        responses.append(chunks(
+            {"delta": {"content": "scratch</thin"}},
+            {"delta": {"content": "king>" + json.dumps(answer)}},
+        ))
+        frames = await send(client, space, data)
+        assert frames[-1][1]["metrics"]["status"] == "first_pass"
+        assert "scratch" not in str(frames) and len(calls) == 1
+        assert [d["text"] for e, d in frames if e == "delta"] == [answer["answer"]]
+        followup = await preview(client, space, context=frames[-1][1]["context"])
+        assert followup["history"][-1]["content"] == answer["answer"]
 
 
 async def test_only_disclosed_recent_history_is_replayed_and_revocation_clears_it(database_url):

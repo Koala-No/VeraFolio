@@ -3,6 +3,7 @@ import unicodedata
 from collections import Counter
 from dataclasses import dataclass, field
 from itertools import chain
+from string import Formatter
 from typing import Annotated, Literal
 from uuid import NAMESPACE_URL, UUID, uuid4, uuid5
 
@@ -196,37 +197,76 @@ class VariantQuestion(VariantContent):
     sample: bool = False
 
 
+def english_variant_stem(parent, passage, tail=False):
+    if parent == "queue-length":
+        target = "the last item" if tail else "the next write position"
+        return (
+            "A circular queue has {size} slots, front = {front}, rear = {rear}. "
+            "One slot is reserved. Front is the next read position. "
+            f"Rear points to {target}. What is the queue length?"
+        )
+    if parent == "shared-stack":
+        return "Two stacks share {size} slots and each uses {used} slots. How many slots remain?"
+    if parent == "stack-order":
+        return (
+            "Push 1 through {size} onto an empty stack, pop {count} items, then push {values}. "
+            "What is the value of pop number {index} in the next sequence of pops?"
+        )
+    if re.search(r"等差数列|\barithmetic (?:sequence|progression)\b", passage, re.I):
+        return "The first term is {first} and the common difference is {difference}. What is the second term?"
+    return ""
+
+
 def _template_expression(question):
-    prompt = re.sub(r"\s+", "", unicodedata.normalize("NFKC", question["prompt"]))
+    normalized = unicodedata.normalize("NFKC", question["prompt"])
+    prompt = re.sub(r"\s+", "", normalized)
     parent = question.get("parent_id", question.get("id"))
-    if parent == "queue-length" and question.get("convention") != "tail":
-        match = re.fullmatch(
+    tail = question.get("convention") == "tail"
+    passage = question.get("citation", {}).get("passage", "")
+    template = english_variant_stem(parent, passage, tail)
+    if not template:
+        return None
+    # The prompt and parser share the same English grammar. Only operands vary.
+    fields = {"first": r"-?\d+", "difference": r"-?\d+", "values": r"\d+(?:,\s*\d+)*"}
+    pattern = ""
+    for literal, field, _, _ in Formatter().parse(template):
+        pattern += re.escape(literal)
+        if field:
+            pattern += "(" + fields.get(field, r"\d+") + ")"
+    english = re.fullmatch(pattern, " ".join(normalized.split()), re.I)
+    if parent == "queue-length":
+        target = "队尾元素" if tail else "下一写入位"
+        match = english or re.fullmatch(
             r"(?:循环队列|数组)长度?(?:为|=)?(\d+),front[=为](\d+),rear[=为](\d+),?"
-            r"指向下一写入位[。,.](?:队列长度|队长是多少|队内有几个元素)\?",
+            rf"指向{target}[。,.](?:队列长度|队长是多少|队内有几个元素)\?",
             prompt,
         )
         if match:
             size, front, rear = map(int, match.groups())
-            if max(front, rear) < size:
+            if size >= 2 and max(front, rear) < size:
+                if tail and (rear + 1) % size == front:
+                    return None
+                if tail:
+                    return f"({rear}-{front}+1+{size})%{size}"
                 return f"({rear}-{front}+{size})%{size}"
     elif parent == "shared-stack":
-        match = re.fullmatch(r"共享栈总容量(\d+),左栈和右栈各占(\d+)格,还剩几格\?", prompt)
+        match = english or re.fullmatch(r"共享栈总容量(\d+),左栈和右栈各占(\d+)格,还剩几格\?", prompt)
         if match:
             size, used = map(int, match.groups())
             if size >= 2 * used:
                 return f"{size}-2*{used}"
     elif parent == "stack-order":
-        match = re.fullmatch(
+        match = english or re.fullmatch(
             r"空栈从小到大压入1到(\d+),弹出(\d+)项,再依次压入(\d+(?:、\d+)*)。"
             r"接下来连续出栈,第(\d+)项是多少\?",
             prompt,
         )
         if match:
             size, popped, pushed, index = match.groups()
-            if int(popped) < int(size) and int(index) == len(pushed.split("、")) + 1:
+            if int(popped) < int(size) and int(index) == len(re.split("[、,]", pushed)) + 1:
                 return f"{int(size)}-{int(popped)}"
-    elif "等差数列" in question.get("citation", {}).get("passage", ""):
-        match = re.fullmatch(r"首项[为=](-?\d+),公差[为=](-?\d+),第二项是多少\?", prompt)
+    else:
+        match = english or re.fullmatch(r"首项[为=](-?\d+),公差[为=](-?\d+),第二项是多少\?", prompt)
         if match:
             first, difference = map(int, match.groups())
             return f"{first}+{difference}"

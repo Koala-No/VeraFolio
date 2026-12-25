@@ -57,7 +57,8 @@ async def test_t01_only_the_allowed_page_reaches_search_consent_and_the_stream(c
     assert (await client.post(stream, json={**body, "confirm": False})).status_code == 403
     frames = events(await client.post(stream, json=body))
     assert "".join(d["text"] for e, d in frames if e == "delta") == "根据原文，" + passage
-    assert frames[-1] == ("done", {"kind": "answer", "citations": expected})
+    assert frames[-1][0] == "done" and frames[-1][1]["kind"] == "answer"
+    assert frames[-1][1]["citations"] == expected
     assert "排除页" not in str(frames) and "跨空间私密页" not in str(frames)
     assert (await client.get(other)).json()["outbound_consent"] is False
     assert (await client.get(chapter)).json()["position"] == 2
@@ -337,7 +338,7 @@ async def test_t07_outage_keeps_selection_grades_and_history_and_retry_never_reg
         preview = (await http.post(path + "/preview", json={"query": "下标回绕"})).json()
         body = {"token": preview["token"], "confirm": True}
         failure = events(await http.post(path + "/stream", json=body))
-        assert any(event == "delta" for event, _ in failure)
+        assert not any(event == "delta" for event, _ in failure)
         assert failure[-1][0] == "error"
         interrupted = (await http.get(chapter)).json()
         assert interrupted["practice"] == before["practice"]
