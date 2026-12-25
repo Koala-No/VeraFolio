@@ -26,20 +26,28 @@ Frames = TypeAdapter(Annotated[list[TraceFrame], Field(min_length=1, max_length=
 
 class VerificationSandbox(ABC):
     def verify_variant(
-        self, script: str | None, expected_answer: str, timeout_ms: int
+        self, script: str | None, expected_answer: str, timeout_ms: int,
+        *, diagnostics: list[str] | None = None,
     ) -> Literal["rule_verified", "unverified"]:
+        def reject(reason: str) -> Literal["unverified"]:
+            if diagnostics is not None:
+                diagnostics.append(reason)
+            return "unverified"
+
         if type(timeout_ms) is not int or timeout_ms <= 0:
-            return "unverified"
+            return reject("验算时间预算无效")
         if type(script) is not str or not 0 < len(script) <= 512 or not script.isascii():
-            return "unverified"
+            return reject("脚本须为 1 至 512 个 ASCII 字符")
         budget_ms = min(timeout_ms, 5000)
         deadline = time.monotonic_ns() + budget_ms * 1_000_000
         try:
             answer = self._run(script, budget_ms)
-        except (ArithmeticError, SyntaxError, ValueError, OSError, subprocess.SubprocessError):
-            return "unverified"
-        if answer != expected_answer or time.monotonic_ns() >= deadline:
-            return "unverified"
+        except (ArithmeticError, SyntaxError, ValueError, OSError, subprocess.SubprocessError) as exc:
+            return reject(type(exc).__name__)
+        if time.monotonic_ns() >= deadline:
+            return reject("验算超时")
+        if answer != expected_answer:
+            return reject("计算结果与所选答案文本不一致")
         return "rule_verified"
 
     def trace(
