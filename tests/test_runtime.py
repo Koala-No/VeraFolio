@@ -62,7 +62,7 @@ async def send(client, space, data, *indexes):
 
 async def test_gateway_cache_breakpoints_scope_to_stable_system_and_tools(database_url):
     other = {**SECOND, "model": "anthropic/example"}
-    responses = [Response(503), chunks({"delta": {"content": "done"}})]
+    responses = [Response(503), chunks({"delta": {"content": "循环队列"}})]
     async with tutoring(database_url, responses, backups=[other]) as (client, space, calls):
         assert (await send(client, space, await preview(client, space), 0))[-1][0] == "done"
         normal, gateway = [request for _, request in calls]
@@ -75,7 +75,7 @@ async def test_gateway_cache_breakpoints_scope_to_stable_system_and_tools(databa
 
 
 async def test_only_granted_models_receive_study_data_before_first_token(database_url):
-    ok = chunks({"delta": {"content": "second"}})
+    ok = chunks({"delta": {"content": "循环队列"}})
     async with tutoring(database_url, [Response(503), ok], backups=[SECOND]) as (client, space, calls):
         data = await preview(client, space)
         assert data["backups"] == [SECOND] and not calls
@@ -83,7 +83,7 @@ async def test_only_granted_models_receive_study_data_before_first_token(databas
         assert [host for host, _ in calls] == ["first.test"]
         frames = await send(client, space, data, 0)
         assert [host for host, _ in calls] == ["first.test", "second.test"]
-        assert ("delta", {"text": "second"}) in frames and frames[-1][0] == "done"
+        assert ("delta", {"text": "循环队列"}) in frames and frames[-1][0] == "done"
         assert calls[-1][1]["model"] == "C"
         assert (await client.delete(space + "/tutor/consent")).status_code == 204
         stale = {"token": data["token"], "confirm": True, "backups": [0]}
@@ -92,18 +92,18 @@ async def test_only_granted_models_receive_study_data_before_first_token(databas
 
 
 async def test_continue_only_same_model_with_reasoning_and_no_failover_midstream(database_url):
-    fragment = chunks({"delta": {"reasoning_content": "private", "content": "one"},
+    fragment = chunks({"delta": {"reasoning_content": "private", "content": "循环"},
                        "finish_reason": "length"})
-    rest = chunks({"delta": {"content": "two"}, "finish_reason": "stop"})
+    rest = chunks({"delta": {"content": "队列"}, "finish_reason": "stop"})
     broken = chunks({"delta": {"reasoning_content": "internal"}}, done=False)
     async with tutoring(database_url, [fragment, rest, broken], backups=[SECOND]) as session:
         client, space, calls = session
         data = await preview(client, space)
         frames = await send(client, space, data, 0)
-        assert [d["text"] for e, d in frames if e == "delta"] == ["one", "two"]
+        assert [d["text"] for e, d in frames if e == "delta"] == ["循环队列"]
         assert frames[-1][0] == "done" and "private" not in str(frames)
         replay = calls[1][1]["messages"][-2]
-        assert replay == {"role": "assistant", "content": "one", "reasoning_content": "private"}
+        assert replay == {"role": "assistant", "content": "循环", "reasoning_content": "private"}
         assert (await send(client, space, data, 0))[-1][0] == "error"
         assert [host for host, _ in calls] == ["first.test"] * 3
 
@@ -172,28 +172,28 @@ async def test_reasoning_exhaustion_on_last_continuation_never_switches_provider
     async with tutoring(database_url, replies, backups=[SECOND], recovery="prompt") as (client, space, calls):
         frames = await send(client, space, await preview(client, space), 0)
         assert [host for host, _ in calls] == ["first.test"] * 3
-        assert [d["text"] for e, d in frames if e == "delta"] == ["one", "two"]
+        assert [d["text"] for e, d in frames if e == "delta"] == []
         assert frames[-1][0] == "error" and "推理" in frames[-1][1]["text"]
 
 
 async def test_unclosed_reasoning_is_not_an_answer_or_continuation(database_url):
     exhausted = chunks({"delta": {"content": "<Th"}},
                        {"delta": {"content": "ink>private"}, "finish_reason": "length"})
-    answer = chunks({"delta": {"content": "<think>notes</think>ready"}, "finish_reason": "stop"})
+    answer = chunks({"delta": {"content": "<think>notes</think>循环队列"}, "finish_reason": "stop"})
     async with tutoring(database_url, [exhausted, answer], recovery="increase_output_budget") as (client, space, calls):
         frames = await send(client, space, await preview(client, space))
         assert [body["max_tokens"] for _, body in calls] == [4096, 8192]
         assert calls[1][1]["messages"] == calls[0][1]["messages"]
-        assert [d["text"] for e, d in frames if e == "delta"] == ["ready"]
+        assert [d["text"] for e, d in frames if e == "delta"] == ["循环队列"]
         next_turn = await preview(client, space, context=frames[-1][1]["context"])
-        assert next_turn["history"][-1] == {"role": "assistant", "content": "ready"}
+        assert next_turn["history"][-1] == {"role": "assistant", "content": "循环队列"}
 
 
 async def test_hidden_reasoning_reported_only_in_usage_stays_on_same_model(database_url):
     usage = {"prompt_tokens": 16, "completion_tokens": 4096,
              "completion_tokens_details": {"reasoning_tokens": 4096}}
     exhausted = chunks({"delta": {}, "finish_reason": "length"}, usage=usage)
-    async with tutoring(database_url, [exhausted, chunks({"delta": {"content": "ok"}})],
+    async with tutoring(database_url, [exhausted, chunks({"delta": {"content": "循环队列"}})],
                         backups=[SECOND], recovery="increase_output_budget") as (client, space, calls):
         assert (await send(client, space, await preview(client, space), 0))[-1][0] == "done"
         assert [(host, req["max_tokens"]) for host, req in calls] == [("first.test", 4096), ("first.test", 8192)]
@@ -223,7 +223,7 @@ async def test_stream_previews_complete_questions_but_never_dispatches_a_partial
         for complete in (True, False):
             frames = await send(client, space, data)
             drafts = [d["questions"] for e, d in frames if e == "ask_user_draft"]
-            assert drafts[0] == [first]
+            assert (drafts[0] == [first] if complete else not drafts)
             assert sum(e == "ask_user" for e, _ in frames) == int(complete)
             assert frames[-1][0] == ("done" if complete else "error")
         assert len(calls) == 2
@@ -249,7 +249,7 @@ async def test_tool_dispatch_requires_whole_valid_schema_and_allows_one_correcti
 
 
 async def test_clarification_reuses_disclosed_sources_when_answer_has_no_search_match(database_url):
-    replies = [ask(json.dumps({"questions": [QUESTION]})), chunks({"delta": {"content": "ok"}})]
+    replies = [ask(json.dumps({"questions": [QUESTION]})), chunks({"delta": {"content": "循环队列"}})]
     async with tutoring(database_url, replies) as (client, space, calls):
         data = await preview(client, space)
         frames = await send(client, space, data)
@@ -272,9 +272,10 @@ async def test_malformed_first_tool_delta_never_authorizes_failover(database_url
 
 
 async def test_only_disclosed_recent_history_is_replayed_and_revocation_clears_it(database_url):
-    responses = [chunks({"delta": {"content": f"<think>secret</think>{i}<Thinking>secret</Thinking><think>hidden"}})
+    extracts = ["循环", "队列", "循环队列", "数组", "front", "rear"]
+    responses = [chunks({"delta": {"content": f"<think>secret</think>{extracts[i]}<Thinking>secret</Thinking><think>hidden"}})
                  for i in range(6)]
-    responses[0] = chunks({"delta": {"content": "secret"}}, {"delta": {"content": "</thinking>0"}})
+    responses[0] = chunks({"delta": {"content": "secret"}}, {"delta": {"content": "</thinking>循环"}})
     async with tutoring(database_url, responses) as session:
         client, space, calls = session
         data = await preview(client, space)
@@ -289,7 +290,7 @@ async def test_only_disclosed_recent_history_is_replayed_and_revocation_clears_i
             assert body["prompt_cache_key"] == calls[0][1]["prompt_cache_key"]
             context = frames[-1][1]["context"]
             data = await preview(client, space, context=context)
-            assert data["history"][-1] == {"role": "assistant", "content": str(i)}
+            assert data["history"][-1] == {"role": "assistant", "content": extracts[i]}
             assert "secret" not in str(data) and "hidden" not in str(data)
         assert len(data["history"]) == 8
         await client.delete(space + "/tutor/consent")
@@ -301,8 +302,8 @@ async def test_usage_counts_are_local_numeric_only(database_url, tmp_path):
     path = tmp_path / "usage.sqlite3"
     usage = {"prompt_tokens": 91, "completion_tokens": 31, "prompt_cache_hit_tokens": 27,
              "completion_tokens_details": {"reasoning_tokens": 12}, "other": "sensitive"}
-    fragment = chunks({"delta": {"content": "sensitive"}, "finish_reason": "length"}, usage=usage)
-    rest = chunks({"delta": {"content": "end"}, "finish_reason": "stop"},
+    fragment = chunks({"delta": {"content": "<think>sensitive</think>循环"}, "finish_reason": "length"}, usage=usage)
+    rest = chunks({"delta": {"content": "队列"}, "finish_reason": "stop"},
                   usage={"prompt_tokens": 122, "completion_tokens": 1, "prompt_tokens_details": {"cached_tokens": 91}})
     async with tutoring(database_url, [fragment, rest], usage_path=path, backups=[SECOND]) as (client, space, calls):
         frames = await send(client, space, await preview(client, space), 0)
@@ -331,7 +332,7 @@ async def test_reconfiguring_during_generation_blocks_additional_disclosure(data
 
 async def test_cooldown_escalates_and_resets_after_success(database_url):
     now = 0
-    ok = chunks({"delta": {"content": "ok"}})
+    ok = chunks({"delta": {"content": "循环队列"}})
     async with tutoring(database_url, [Response(503) for _ in range(3)] + [ok, Response(503), ok],
                         clock=lambda: now) as (client, space, calls):
         data = await preview(client, space)
@@ -357,7 +358,7 @@ async def test_catalog_and_multimodal_chat_bind_selection_and_search_to_one_turn
         if not body.get("stream"):
             return Response(200, json={"choices": [{"message": {"content": "OK"}}]})
         calls.append(body)
-        return chunks({"delta": {"content": "Answer"}, "finish_reason": "stop"})
+        return chunks({"delta": {"content": "循环队列"}, "finish_reason": "stop"})
 
     buffer = BytesIO()
     Image.new("RGB", (2, 2)).save(buffer, format="PNG")
@@ -402,7 +403,7 @@ async def test_catalog_and_multimodal_chat_bind_selection_and_search_to_one_turn
         follow = await preview(client, space, context=context, web_search=False, study_goal=ask["study_goal"])
         assert (await send(client, space, follow))[-1][0] == "done"
         assert not calls[1]["enable_search"] and calls[1]["model"] == "qwen-plus"
-        assert image not in json.dumps(calls[1]) and "Answer" in json.dumps(calls[1])
+        assert image not in json.dumps(calls[1]) and calls[1]["messages"][-2]["content"] == "循环队列"
 
 
 async def test_overview_only_sends_readable_positions_and_hides_closed_quiz_sources(client):
@@ -437,7 +438,7 @@ async def test_overview_only_sends_readable_positions_and_hides_closed_quiz_sour
 
 
 async def test_tutor_scope_anchors_to_readable_units_and_keeps_answer_keys_local(database_url):
-    replies = [chunks({"delta": {"content": "OK"}, "finish_reason": "stop"}) for _ in range(2)]
+    replies = [chunks({"delta": {"content": text}, "finish_reason": "stop"}) for text in ("入队操作", "出队顺序")]
     async with tutoring(database_url, replies) as (client, _, calls):
         created = await client.post("/api/spaces", json={"subject": "408", "chapter": "队列"})
         space = "/api/spaces/" + created.json()["id"]
@@ -501,7 +502,7 @@ async def test_provider_specific_search_and_recovery_after_bad_input(database_ur
         calls.append((request.url.host, body))
         if len(calls) == 1:
             return Response(400)
-        return chunks({"delta": {"content": "Answer"}, "finish_reason": "stop"})
+        return chunks({"delta": {"content": "循环队列"}, "finish_reason": "stop"})
 
     async with (
         AsyncClient(base_url="https://api.deepseek.com", transport=MockTransport(provider)) as first,
