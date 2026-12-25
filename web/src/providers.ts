@@ -285,7 +285,7 @@ export async function configureProvider(address: string, secret: string, models:
 }
 
 export type TutorRequest = {
-  task?: 'summary' | 'rubric'; context?: string; query: string; model_role: ModelRole; output_language: Language
+  task?: 'summary' | 'rubric' | 'question'; bankText?: string; context?: string; query: string; model_role: ModelRole; output_language: Language
   source_scope?: 'unit' | 'document' | 'workspace'; study_goal?: string
   mode?: ChatMode; web_search?: boolean; image_hashes?: string[]
 }
@@ -352,7 +352,12 @@ const inventoryPatterns = inventory.map(pattern => new RegExp(pattern, 'i'))
 async function evidence({ state, manifest, summary }: TutorContext, request: TutorRequest, provider: Provider) {
   if (state.quiz_pending) throw new Error('请先交卷。')
   const passages: TutorPreview['passages'] = []
-  if (request.task === 'summary') {
+  if (request.task === 'question') {
+    const text = request.bankText?.trim()
+    if (!text || text.length > 32000) throw new Error('题目为空或过长，请检查题卡。')
+    manifest = { count: 0, index_health: 'ready', documents: [] }
+    passages.push({document: state.subject, page: 1, page_text: text, passage: text})
+  } else if (request.task === 'summary') {
     for (const { citation } of (await summary()).sections) {
       if (citation) passages.push({ ...citation, passage: citation.page_text })
     }
@@ -405,14 +410,14 @@ async function evidence({ state, manifest, summary }: TutorContext, request: Tut
   const materials = excerpts.length ? estimate(excerpts) : 0
   const budget = { window: 32768, memory: 0, materials, system: estimate(system) + (request.task ? 0 : estimate(askUser)),
     messages: estimate(user) - materials + history.reduce((sum, turn) => sum + estimate(turn), 0) }
-  return { model, passages, fingerprint, rules, history, options, scope, budget, webSearch, messages: [system, ...history, user] }
+  return { model, manifest, passages, fingerprint, rules, history, options, scope, budget, webSearch, messages: [system, ...history, user] }
 }
 
 export async function previewTutor(context: TutorContext, request: TutorRequest): Promise<TutorPreview> {
-  const { state, manifest } = context
+  const { state } = context
   const provider = saved
   if (!provider) throw new Error('请先配置模型服务。')
-  const { model, passages, fingerprint, rules, options, budget, history } = await evidence(context, request, provider)
+  const { model, manifest, passages, fingerprint, rules, options, budget, history } = await evidence(context, request, provider)
   const token = crypto.randomUUID()
   previews.get(state.id)?.controller.abort()
   previews.set(state.id, { request, token, fingerprint, controller: new AbortController() })

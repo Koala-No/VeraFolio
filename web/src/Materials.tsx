@@ -1,4 +1,6 @@
 import { Combobox } from './Popover'
+import { detectCards, type BankItem } from './packs/examBank'
+import { TemporaryCards } from './packs/QuestionCards'
 import { fieldRadius } from './fieldRadius'
 import { MediaImport } from './MediaStudy'
 import { ScanPreview } from './ScanPreview'
@@ -468,10 +470,28 @@ export function Materials({ workbench, refresh, open, configureRetrieval, openOn
     setSaving(false)
   }
 
-  function enqueue(files: FileList | File[] | FolderLink[]) {
-    if (busy || !files.length) return
-    dialog.current!.close()
+  const [choice, setChoice] = useState<{ files: File[]; cards: BankItem[]; practicing: boolean }>()
+  async function enqueue(files: FileList | File[] | FolderLink[]) {
+    if (busy || choice || !files.length) return
     const batch = [...files]
+    if (!server && !quizPending && files instanceof FileList && batch.every(file => file instanceof File)) {
+      const wasOpen = dialog.current?.open
+      setSaving(true)
+      const cards = await detectCards(batch, workbench.subject)
+      setSaving(false)
+      if (!dialog.current || (wasOpen && !dialog.current.open)) return
+      if (cards) {
+        setChoice({files:batch, cards, practicing:false})
+        if (!dialog.current.open) dialog.current.showModal()
+        setImporting(true)
+        return
+      }
+    }
+    enqueueDocuments(batch)
+  }
+
+  function enqueueDocuments(batch: Transfer['file'][]) {
+    dialog.current!.close()
     setQueue(items => [...items, ...batch.map(file => ({ id: crypto.randomUUID(), file, stage: 'waiting' as const, attempt: 0 }))])
     void upload(batch)
   }
@@ -577,11 +597,25 @@ export function Materials({ workbench, refresh, open, configureRetrieval, openOn
         </button>}
         {!quizPending && <LinkedSources key={space} space={space} refresh={refresh} />}
       </div>
-      <dialog className="om-import-dialog" ref={dialog} aria-labelledby="om-import-title" onClose={() => setImporting(false)}>
+      <dialog className="om-import-dialog" ref={dialog} aria-labelledby="om-import-title" onClose={() => {
+        setImporting(false)
+        setChoice(undefined)
+      }}>
         <header>
-          <h2 id="om-import-title">{t('导入资料', 'Import materials')}</h2>
-          <button aria-label={t('关闭导入', 'Close import')} onClick={() => dialog.current!.close()}><X aria-hidden /></button>
+          <h2 id="om-import-title">{choice?.practicing ? t('题卡练习', 'Question cards') : t('导入资料', 'Import materials')}</h2>
+          <button aria-label={choice?.practicing ? t('关闭题卡', 'Close cards') : t('关闭导入', 'Close import')}
+            onClick={() => dialog.current!.close()}><X aria-hidden /></button>
         </header>
+        {choice && !quizPending ? choice.practicing ? <TemporaryCards space={workbench} cards={choice.cards}/> :
+          <section className="grid gap-3">
+            <p>{t('识别到题卡', 'Question cards detected')} · {choice.cards.length}</p>
+            <p className="wrap-anywhere">{choice.cards[0].stem.slice(0,160)}</p>
+            <p>{t('临时练习关闭后不保存。含插图的题库请从专项练习导入完整目录。',
+              'Temporary practice ends when closed. For figures, import the entire folder in Subject drills.')}</p>
+            <button className="primary" onClick={() => setChoice({...choice, practicing:true})}>
+              {t('作为题目打开', 'Open as questions')}</button>
+            <button onClick={() => enqueueDocuments(choice.files)}>{t('按普通资料导入', 'Import as documents')}</button>
+          </section> : <>
         <fieldset disabled={busy}>
           <div className="om-import-options">
             <input hidden data-import ref={picker} type="file" multiple accept={materialAccept}
@@ -649,6 +683,7 @@ export function Materials({ workbench, refresh, open, configureRetrieval, openOn
           {t('默认仅在本地检索。使用外部向量服务前，请逐次确认待发送的内容。', 'Search stays local by default. Review each request before sending text to an external embedding provider.')}
         </p>
         {importing && feedback}
+        </>}
       </dialog>
       {canSearch && searchOpen && (
         <div className="source-search" onKeyDown={event => {

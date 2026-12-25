@@ -106,6 +106,52 @@ test('Five answer modes send distinct instructions to the configured model', asy
   expect(new Set(prompts).size).toBe(5)
 })
 
+test('Temporary cards isolate each preview and withhold answers until explicitly shared', async ({page}, info) => {
+  const sent: string[] = []
+  await page.route('https://tutor.invalid/v1/chat/completions', route => {
+    const body = route.request().postDataJSON()
+    if (body.stream) sent.push(JSON.stringify(body.messages))
+    return route.fulfill({json:{choices:[{message:{content:body.stream ? '解答完成' : 'OK'}}]}})
+  })
+  await page.goto('/')
+  const click = (name:string) => page.getByRole('button',{name,exact:true}).click()
+  await click('模型设置')
+  await configure(page)
+  await click('新建空间')
+  await page.getByLabel('学科名称').fill('数据结构')
+  await page.getByLabel('当前章节').fill('队列')
+  await click('创建并进入')
+  if (info.project.name === 'mobile') await click('资料与目录')
+  await page.locator('input[data-import]').setInputFiles([
+    {name:'queue.md', mimeType:'text/markdown', buffer:Buffer.from('## 材料\n队长为三\n## 题目\n出队后呢？\n## 选项\n甲乙\n## 答案\n隐藏值')},
+    {name:'stack.md', mimeType:'text/markdown', buffer:Buffer.from('## Question\nLIFO?\n## Answer\nSTACK_KEY')},
+  ])
+  await click('作为题目打开')
+  const cards = page.getByRole('region',{name:'题卡练习'})
+  const preview = cards.getByRole('region',{name:'外发预览'})
+  await cards.getByText('针对整题提问').click()
+  await cards.getByLabel('向 AI 追问').fill('解释这道题')
+  await click('预览外发')
+  await expect(preview).toContainText('甲乙')
+  await expect(preview).not.toContainText('隐藏值')
+  expect(sent).toHaveLength(0)
+  await click('授权并发送')
+  await expect(cards).toContainText('解答完成')
+  expect(sent[0]).toContain('队长为三')
+  expect(sent[0]).not.toMatch(/隐藏值|STACK_KEY/)
+  await click('下一题')
+  await expect(cards).not.toContainText(/解答完成|STACK_KEY/)
+  await cards.getByLabel('我的作答').fill('A')
+  await click('核对答案')
+  await cards.getByText('针对整题提问').click()
+  await cards.getByLabel('附上我的作答').check()
+  await cards.getByLabel('向 AI 追问').fill('检查我的思路')
+  await click('预览外发')
+  await expect(preview).toContainText('我的作答 · A')
+  await expect(preview).not.toContainText(/队长为三|STACK_KEY/)
+  expect(sent).toHaveLength(1)
+})
+
 test('A space keeps its toolbar, question evidence and diagrams through a long reply', async ({ page }, info) => {
   const messages: { content: string }[] = []
   const answer = ['## 题意', '这是**循环队列**，题号 `DS-1`。', '```mermaid', 'flowchart LR', 'A[入队] --> B[出队]', '```',
@@ -133,6 +179,7 @@ test('A space keeps its toolbar, question evidence and diagrams through a long r
   const source = ['---\ndoc_type: 题目\nquestion_id: DS-1\n---', '# 队列长度\n\n## 题目\n\n队列原有 2 个元素，入队一个。求队列中现有的元素数。',
     '## 选项\n- **A.** 两个\n- **B.** 三个\n- **C.** 四个\n- **D.** 五个', '## 参考答案：B\n\n## 解析\n不能提前发送'].join('\n\n')
   await page.locator('input[data-import]').setInputFiles({name:'q001.md',mimeType:'text/markdown',buffer:Buffer.from(source)})
+  await button('按普通资料导入').click()
   await expect(page.locator('[data-document]')).toContainText('q001.md')
   if (mobile) await button('学习主区').click()
   const practice = page.getByRole('region',{name:'原题自测'})

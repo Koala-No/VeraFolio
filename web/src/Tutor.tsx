@@ -25,6 +25,7 @@ import './tutor.css'
 function tutorError(error: Error, t: Translate, action: 'preview' | 'generate') {
   switch (error.message) {
     case '请先交卷。': return t('请先交卷。', 'Submit the quiz first.')
+    case '题目为空或过长，请检查题卡。': return t(error.message, 'Check that the question contains 1 to 32,000 characters.')
     case '请先选择可用原文。': return t('请先选择可用原文。', 'Select a source in the current scope first.')
     case '请先核对教材约定。': return t('请先核对教材约定。', 'Check the textbook convention first.')
     case '请重新核对资料大纲。': return t('请重新核对资料大纲。', 'Review the source outline again.')
@@ -79,7 +80,11 @@ export function Consent({ space }: { space: Workbench }) {
   )
 }
 
-type TutorProps = { space: Workbench; configure?: () => void; task?: 'summary' | 'rubric'; prefill?: Ref<(text: string) => void>; initial?: string; doubt?: string; topic?: string }
+type TutorProps = {
+  space: Workbench; configure?: () => void; task?: 'summary' | 'rubric' | 'question'
+  bankText?: string; figures?: Attachment[]
+  prefill?: Ref<(text: string) => void>; initial?: string; doubt?: string; topic?: string
+}
 
 export function Tutor(props: TutorProps) {
   const { space } = props
@@ -94,11 +99,11 @@ export function Tutor(props: TutorProps) {
       <input className="max-w-full" readOnly value={draft} />
     </label>
   ) : null
-  const version = JSON.stringify([space.domain, space.coverage, space.position, space.conflict?.active, documents.data])
+  const version = JSON.stringify([props.bankText, space.domain, space.coverage, space.position, space.conflict?.active, documents.data])
   return <TutorSession key={version} {...props} prefill={session} draft={draft} setDraft={setDraft} />
 }
 
-function TutorSession({ space, task, prefill, doubt, topic, draft, setDraft, configure }: TutorProps & {
+function TutorSession({ space, task, bankText, figures, prefill, doubt, topic, draft, setDraft, configure }: TutorProps & {
   draft: string
   setDraft: (text: string) => void
 }) {
@@ -184,7 +189,7 @@ function TutorSession({ space, task, prefill, doubt, topic, draft, setDraft, con
       const hashes = await Promise.all(attachments.map(image => digest(image.url)))
       const previous = turns.at(-1)
       const data = await request<TutorPreview>('/' + space.id + '/tutor/preview', 'POST', {
-        ...(topic ? { topic } : { query: question, task }),
+        ...(topic ? { topic } : { query: question, task, bankText }),
         context: previous && previous.goal === goal ? previous.context : undefined,
         model_role: role,
         output_language: output,
@@ -299,7 +304,13 @@ function TutorSession({ space, task, prefill, doubt, topic, draft, setDraft, con
           if (!preview.isPending && !images.pending) submit(!chat)
         }}
       >
-        {composer && images.preview}
+        {(composer || figures) && images.preview}
+        {!!figures?.length && !images.pending && !images.attachments.length &&
+          <button type="button" disabled={pending} onClick={() => images.add(figures.map(({name, url}) => {
+            const [header, bytes] = url.split(',')
+            return new File([Uint8Array.from(atob(bytes), char => char.charCodeAt(0))], name,
+              {type:header.slice(5, header.indexOf(';'))})
+          }))}>{t('附上本题插图', 'Attach question figures')}</button>}
         {!doubt && !topic && (
           <label className="tutor-question">
             {t('向 AI 追问', 'Ask the tutor')}
