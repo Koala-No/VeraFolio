@@ -42,6 +42,7 @@ from .quiz import (
     VariantContent,
     VariantQuestion,
     candidate_variants,
+    english_variant_stem,
     metadata,
     read_history,
     read_session,
@@ -695,6 +696,14 @@ def register_tutor(app, vault, spaces, workbench, llm, verify_variant):
         facts["playbook"] = state.domain.playbook(
             question.task if isinstance(question, AskTutor) else "variant"
         )
+        if isinstance(question, NewVariant) and question.output_language == "en-US":
+            tail = state.review.conflict and state.review.conflict.active == "tail"
+            stem = english_variant_stem(parent["id"], passages[0]["passage"], tail)
+            if stem:
+                facts["playbook"] += (
+                    "\nUse this exact question format. Replace placeholders with integers "
+                    "and {values}, if present, with comma-separated integers. " + stem
+                )
         backups = [
             item for item in models.backups
             if item != primary and (not search or search_api(item.provider, item.model))
@@ -841,9 +850,12 @@ def register_tutor(app, vault, spaces, workbench, llm, verify_variant):
                 prompt = facts
                 if diagnostic:
                     prompt = dict(facts, playbook=facts["playbook"] + "\n请重新生成，修复以下问题：" + diagnostic)
-                return [chunk async for chunk in llm.stream(
+                chunks = [chunk async for chunk in llm.stream(
                     question, [p["passage"] for p in passages], model, prompt, **options
                 )]
+                raw = "".join(chunks)
+                visible = visible_text(stream_text(raw, partial=False))
+                return chunks if raw == visible else [visible]
 
             async def prepare(connection, content):
                 state = await current_state(connection, space_id)
