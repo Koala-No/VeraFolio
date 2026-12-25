@@ -241,12 +241,21 @@ def _stem(question):
     return re.sub(r"[\s。.,?!、]+", "", prompt)
 
 
-def verify_candidate(question, verify_variant):
+def variant_error(question, verify_variant):
     expression = _template_expression(question)
+    if not expression:
+        return "unsupported_stem"
     script = question.get("script")
-    if not expression or not script or "".join(script.split()) != f"print({expression})":
-        return "unverified"
-    return verify_variant(script, question["options"]["ABCD".index(question["answer"])])
+    if not script or "".join(script.split()) != f"print({expression})":
+        return "script_mismatch"
+    expected = question["options"]["ABCD".index(question["answer"])]
+    if verify_variant(script, expected) != "rule_verified":
+        return "sandbox_failed"
+    return ""
+
+
+def verify_candidate(question, verify_variant):
+    return "unverified" if variant_error(question, verify_variant) else "rule_verified"
 
 
 def candidate_variants(candidates, space_id, review, session=None, *, parents):

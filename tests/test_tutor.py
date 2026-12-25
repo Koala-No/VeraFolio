@@ -149,7 +149,7 @@ async def test_space_playbooks_are_ordered_preview_bound_and_scoped(database_url
 
     def provider(request):
         calls.append(json.loads(request.content))
-        return Response(200, text='data: {"choices":[{"delta":{"content":"ok"}}]}\n\ndata: [DONE]\n\n')
+        return Response(200, text='data: {"choices":[{"delta":{"content":"指数极限"}}]}\n\ndata: [DONE]\n\n')
 
     async with (
         AsyncClient(base_url="https://model.test/v1/", transport=MockTransport(provider)) as http,
@@ -244,7 +244,7 @@ async def test_interrupted_answer_retries_only_the_failed_step(database_url):
         preview = await client.post(url + "/tutor/preview", json={"query": "指数极限"})
         body = {"token": preview.json()["token"], "confirm": True}
         failed = events(await client.post(url + "/tutor/stream", json=body))
-        assert any(event == "delta" for event, _ in failed)
+        assert not any(event == "delta" for event, _ in failed)
         assert failed[-1] == ("error", {"text": "模型服务中断，请重试。"})
         retried = events(await client.post(url + "/tutor/stream", json=body))
         assert retried[-1][0] == "done"
@@ -256,7 +256,7 @@ async def test_only_the_previewed_passage_and_prompt_reach_the_model(database_ur
     def provider(request):
         outbound.append(json.loads(request.content))
         return Response(
-            200, text='data: {"choices":[{"delta":{"content":"取极限"}}]}\n\ndata: [DONE]\n\n'
+            200, text='data: {"choices":[{"delta":{"content":"指数极限"}}]}\n\ndata: [DONE]\n\n'
         )
 
     async with (
@@ -271,7 +271,7 @@ async def test_only_the_previewed_passage_and_prompt_reach_the_model(database_ur
         assert not outbound and preview["provider"] == "https://api.example.test/v1/"
         body = {"token": preview["token"], "confirm": True}
         reply = await client.post(path + "/stream", json=body)
-        assert ("delta", {"text": "取极限"}) in events(reply)
+        assert ("delta", {"text": "指数极限"}) in events(reply)
         (payload,) = outbound
         assert payload["model"] == "study" and payload["stream"] is True
         system = payload["messages"][0]
@@ -451,7 +451,7 @@ async def test_personal_page_generates_private_practice_with_hints_and_its_own_c
         assert [p["passage"] for p in preview.json()["passages"]] == ["数列\n指数极限趋于零"]
         body = {"token": preview.json()["token"], "confirm": True}
         stream = events(await client.post(url + "/tutor/stream", json=body))
-        assert [e for e, _ in stream] == ["done"]
+        assert [e for e, _ in stream if e != "progress"] == ["workflow", "done"]
         assert stream[-1][1]["kind"] == "variant"
         card = (await client.get(url)).json()["practice"]
         assert card["topic"] == topic and card["verification_status"] == "unverified"
@@ -560,16 +560,21 @@ async def test_structured_generation_sends_only_approved_fields_and_checks_the_k
         url, _ = await notes(client, "等差数列每一项都由前一项加上公差得到。")
         topic = (await client.get(url)).json()["cards"][0]["topic"]
         frames = await generate(client, url, topic)
-        assert frames[-1][0] == "done" and "print" not in str(frames)
+        assert "print" not in str(frames)
+        if status == "unverified":
+            assert frames[-1][1]["status"] == "needs_review"
+            assert len(outbound) == 3 and not (await client.get(url)).json()["practice"]
+            return
+        assert frames[-1][0] == "done"
         assert json.loads(outbound[0]["messages"][-1]["content"]) == {
             "考点": topic,
-            "原文": ["数列\n等差数列每一项都由前一项加上公差得到。"],
+            "passages": ["数列\n等差数列每一项都由前一项加上公差得到。"],
         }
         card = (await client.get(url)).json()["practice"]
         assert card["verification_status"] == status
         answer = {"practice_token": card["batch_token"], "response": "B"}
         result = (await client.patch(url, json=answer)).json()["practice"]
-        assert result["attempt"]["correct"] is (True if status == "rule_verified" else None)
+        assert result["attempt"]["correct"] is True
         assert (await generate(client, url, topic))[-1][0] == "error"
         assert (await client.get(url)).json()["practice"] == result
         paused = (await client.patch(url, json={"pause_practice": card["batch_token"]})).json()
@@ -578,21 +583,18 @@ async def test_structured_generation_sends_only_approved_fields_and_checks_the_k
         assert record["attempt"] == result["attempt"]
         assert record["feedback"]["citation"] == result["feedback"]["citation"]
         summary = paused["personal_summary"]
-        if status == "rule_verified":
-            assert summary["mastery"][topic] == "verified_once"
-            assert summary["evidence"][topic] == [result["attempt"]]
-            dispute = {
-                "batch_token": card["batch_token"],
-                "question_id": card["id"],
-                "disputed": True,
-            }
-            held = (await client.patch(url, json=dispute)).json()
-            assert held["personal_history"][0]["feedback"]["disputed"]
-            assert topic not in held["personal_summary"]["evidence"]
-            withdraw = (await client.patch(url, json={**dispute, "disputed": False})).json()
-            assert withdraw["personal_summary"] == summary
-        else:
-            assert summary["mastery"][topic] == "unverified" and not summary["evidence"]
+        assert summary["mastery"][topic] == "verified_once"
+        assert summary["evidence"][topic] == [result["attempt"]]
+        dispute = {
+            "batch_token": card["batch_token"],
+            "question_id": card["id"],
+            "disputed": True,
+        }
+        held = (await client.patch(url, json=dispute)).json()
+        assert held["personal_history"][0]["feedback"]["disputed"]
+        assert topic not in held["personal_summary"]["evidence"]
+        withdraw = (await client.patch(url, json={**dispute, "disputed": False})).json()
+        assert withdraw["personal_summary"] == summary
         await client.request("DELETE", url + "/history", json={"confirm": True})
         assert not (await client.get(url)).json()["personal_history"]
 
@@ -760,7 +762,13 @@ async def test_only_a_rule_derived_from_the_prompt_can_verify_generated_answers(
         url = "/api/spaces/" + (await client.get("/api/spaces")).json()[0]["id"]
         topic = "循环队列长度"
         await exhaust_pool(client, url, topic)
-        assert (await generate(client, url, topic))[-1][0] == "done"
+        before = (await client.get(url)).json()["practice"]
+        frames = await generate(client, url, topic)
+        if status == "unverified":
+            assert frames[-1][1]["status"] == "needs_review"
+            assert (await client.get(url)).json()["practice"] == before
+            return
+        assert frames[-1][0] == "done"
         card = (await client.get(url)).json()["practice"]
         assert card["verification_status"] == status
         response = {"practice_token": card["batch_token"], "response": answer}
@@ -780,7 +788,7 @@ async def test_loopback_provider_only_fills_an_exhausted_pool_and_invalid_json_c
         "hints": ["从队头开始数。", "队头到数组末尾有三格。"],
         "explanation": "尾部和头部各占三格。",
     }
-    responses = iter([{"verification_status": "rule_verified", "answer": "B"}, proposal])
+    responses = iter([{"verification_status": "rule_verified", "answer": "B"}] * 3 + [proposal])
 
     @provider.post("/chat/completions")
     async def complete(body: dict):
@@ -805,7 +813,7 @@ async def test_loopback_provider_only_fills_an_exhausted_pool_and_invalid_json_c
         await exhaust_pool(client, url, topic)
         before = (await client.get(url)).json()
         failed = await generate(client, url, topic)
-        assert failed[-1][0] == "error" and "待补题" in failed[-1][1]["text"]
+        assert failed[-1][0] == "error" and "待人工核验" in failed[-1][1]["text"]
         assert (await client.get(url)).json()["practice"] == before["practice"]
         done = await generate(client, url, topic)
         assert done[-1][0] == "done" and "print" not in str(done)
@@ -1023,7 +1031,7 @@ async def test_middleware_probes_before_switching_and_binds_model_and_language_t
             return Response(200, json={"data": [{"index": 0, "embedding": [0.1, 0.2]}]})
         if body.get("stream"):
             return Response(
-                200, text='data: {"choices":[{"delta":{"content":"Limit"}}]}\n\ndata: [DONE]\n\n'
+                200, text='data: {"choices":[{"delta":{"content":"The sources do not establish this."}}]}\n\ndata: [DONE]\n\n'
             )
         return Response(200, json={"choices": [{"message": {"content": "OK"}}]})
 

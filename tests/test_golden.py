@@ -337,7 +337,7 @@ async def test_t07_outage_keeps_selection_grades_and_history_and_retry_never_reg
         preview = (await http.post(path + "/preview", json={"query": "下标回绕"})).json()
         body = {"token": preview["token"], "confirm": True}
         failure = events(await http.post(path + "/stream", json=body))
-        assert any(event == "delta" for event, _ in failure)
+        assert not any(event == "delta" for event, _ in failure)
         assert failure[-1][0] == "error"
         interrupted = (await http.get(chapter)).json()
         assert interrupted["practice"] == before["practice"]
